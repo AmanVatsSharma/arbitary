@@ -1,0 +1,29 @@
+import { Module } from '@nestjs/common';
+import { ExecutionModule } from './execution/execution.module';
+import { RiskModule } from './risk/risk.module';
+import { AutoTradeModule } from './auto-trade/auto-trade.module';
+import { ReportingModule } from './reporting/reporting.module';
+import { ArbitrageModule } from './arbitrage/arbitrage.module';
+import { PnlModule } from './pnl-calculator/pnl.module';
+import { TradeExecutorModule } from './trade-executor/trade-executor.module';
+import { StreamModule } from './stream/stream.module';
+import { BinanceModule } from './binance/binance.module';
+import { TradesModule } from './trades/trades.module';
+import { PortfolioModule } from './portfolio/portfolio.module';
+
+@Module({
+  imports: [
+    ExecutionModule,
+    RiskModule,
+    AutoTradeModule,
+    TradeExecutorModule,
+    ReportingModule,
+    ArbitrageModule,
+    PnlModule,
+    StreamModule,
+    BinanceModule,
+    TradesModule,
+    PortfolioModule,
+  ],
+})
+export class AppModule {}
