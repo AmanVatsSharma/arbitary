@@ -1,10 +1,11 @@
 [package]
 name = "arb-executor"
-version.workspace = true
-edition.workspace = true
-authors.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
 
 [dependencies]
-anyhow.workspace = true
 arb-core = { path = "../arb-core" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }

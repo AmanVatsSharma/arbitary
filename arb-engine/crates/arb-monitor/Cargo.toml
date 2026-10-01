@@ -1,8 +1,8 @@
 [package]
 name = "arb-monitor"
-version.workspace = true
-edition.workspace = true
-authors.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
 
 [dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }

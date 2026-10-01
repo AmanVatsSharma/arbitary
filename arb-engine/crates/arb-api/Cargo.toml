@@ -1,13 +1,12 @@
 [package]
 name = "arb-api"
-version.workspace = true
-edition.workspace = true
-authors.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
 
 [dependencies]
-axum.workspace = true
-tokio.workspace = true
-tracing.workspace = true
-anyhow.workspace = true
-arb-engine = { path = "../arb-engine" }
+arb-core = { path = "../arb-core" }
+arb-db = { path = "../arb-db" }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }

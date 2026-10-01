@@ -1,10 +1,11 @@
 [package]
 name = "arb-matcher"
-version.workspace = true
-edition.workspace = true
-authors.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
 
 [dependencies]
-serde.workspace = true
-anyhow.workspace = true
+arb-core = { path = "../arb-core" }
+arb-feeds = { path = "../arb-feeds" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }

@@ -1,12 +1,8 @@
 [package]
 name = "exchange-endpoint"
-version.workspace = true
-edition.workspace = true
-authors.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
 
 [dependencies]
-serde.workspace = true
-reqwest.workspace = true
-anyhow.workspace = true
-tracing.workspace = true
+arb-core = { path = "../arb-core" }
+serde = { workspace = true }
