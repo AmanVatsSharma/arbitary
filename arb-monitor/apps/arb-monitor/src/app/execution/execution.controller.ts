@@ -1,43 +1,29 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Request } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ExecutionService } from './execution.service';
-import type { Order } from '@arb/shared-types';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
-@Controller('execute')
+@Controller('api/v1/execution')
+@UseGuards(JwtAuthGuard)
 export class ExecutionController {
   constructor(private readonly executionService: ExecutionService) {}
 
-  @Post()
-  async placeOrder(@Body() dto: Partial<Order>) {
-    const order: Order = {
-      id: `ord-${Date.now()}`,
-      exchange: dto.exchange!,
-      side: dto.side!,
-      type: dto.type ?? 'market',
-      size: dto.size!,
-      price: dto.price,
-      status: 'pending',
-      requestedSize: dto.size!,
-      filledSize: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      fills: [],
-    };
-    return this.executionService.execute(order);
+  @Post('orders')
+  submitOrder(@Body() body: Record<string, unknown>) {
+    return this.executionService.submitOrder(body);
   }
 
-  @Post('cancel/:orderId')
-  async cancelOrder(@Param('orderId') orderId: string) {
-    return this.executionService.cancel(orderId);
+  @Post('orders/:orderId/cancel')
+  cancelOrder(@Param('orderId') orderId: string) {
+    return this.executionService.cancelOrder(orderId);
   }
 
-  @Get(':orderId')
-  async getOrder(@Param('orderId') orderId: string) {
+  @Get('orders/:orderId')
+  getOrder(@Param('orderId') orderId: string) {
     return this.executionService.getOrder(orderId);
   }
 
-  @Get('open')
-  async getOpenOrders(@Request() req: any) {
-    const exchange = req.query?.exchange;
+  @Get('orders')
+  getOpenOrders(@Query('exchange') exchange?: string) {
     return this.executionService.getOpenOrders(exchange);
   }
 }
