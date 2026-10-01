@@ -1,22 +1,13 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Side {
-    Bid,
-    Ask,
+#[derive(Debug, Clone, Deserialize)]
+pub struct EngineConfig {
+    pub sources: Vec<String>,
+    pub poll_interval_ms: u64,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum OrderType {
-    Limit,
-    Market,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub enum TimeInForce {
-    Gtc,
-    Ioc,
-    Fok,
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self { sources: vec![], poll_interval_ms: 200 }
+    }
 }

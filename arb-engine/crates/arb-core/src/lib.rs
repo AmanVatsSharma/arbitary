@@ -1,3 +1,3 @@
 pub mod types;
 
-pub use types::{EngineState, Order, OrderType, Side};
+pub use types::{Fill, Order, OrderType, Position, Side};
