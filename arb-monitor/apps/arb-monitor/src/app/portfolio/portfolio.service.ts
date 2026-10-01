@@ -5,8 +5,8 @@
 
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { ExchangeType, PortfolioSummary, Position, Balance, ExchangeBalance, LatencySummary } from '@arb/shared-types';
+import { ExchangeService } from '../exchange/exchange.service';
 import { RiskService } from '../risk/risk.service';
-import { ExchangeService } from './exchange.service';
 
 const QUOTE_ASSET = 'USDT';
 
