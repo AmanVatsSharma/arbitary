@@ -1,0 +1,16 @@
+{
+  "translation": {
+    "app.title": "套利监控",
+    "dashboard.title": "仪表盘",
+    "dashboard.summary": "概览",
+    "dashboard.activeExchanges": "活跃交易所",
+    "dashboard.opportunities": "机会数",
+    "dashboard.pnl": "盈亏",
+    "positions.title": "持仓",
+    "orderbooks.title": "盘口",
+    "trades.title": "成交",
+    "analytics.title": "分析",
+    "settings.title": "设置",
+    "settings.save": "保存"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "translation": {
+    "app.title": "Arbitrage Monitor",
+    "dashboard.title": "Dashboard",
+    "dashboard.summary": "Summary",
+    "dashboard.activeExchanges": "Active Exchanges",
+    "dashboard.opportunities": "Opportunities",
+    "dashboard.pnl": "PnL",
+    "positions.title": "Positions",
+    "orderbooks.title": "Order Books",
+    "trades.title": "Trades",
+    "analytics.title": "Analytics",
+    "settings.title": "Settings",
+    "settings.save": "Save"
+  }
+}
