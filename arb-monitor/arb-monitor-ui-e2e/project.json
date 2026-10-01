@@ -1,0 +1,10 @@
+{
+  "name": "arb-monitor-ui-e2e",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "arb-monitor-ui-e2e/src",
+  "tags": [],
+  "implicitDependencies": ["arb-monitor-ui"],
+  "// targets": "to see all targets run: nx show project arb-monitor-ui-e2e --web",
+  "targets": {}
+}
