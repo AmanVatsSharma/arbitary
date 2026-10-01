@@ -1,3 +1,3 @@
 pub mod executor;
 
-pub use executor::{ExecResult, OrderExecutor};
+pub use executor::OrderExecutor;
