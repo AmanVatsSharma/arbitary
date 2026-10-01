@@ -1,14 +1,27 @@
 {
+  "enabledPlugins": {
+    "nx@nx-claude-plugins": true
+  },
   "extraKnownMarketplaces": {
     "nx-claude-plugins": {
       "source": {
-        "source": "github",
-        "repo": "nrwl/nx-ai-agents-config"
+        "repo": "nrwl/nx-ai-agents-config",
+        "source": "github"
       }
     }
   },
-  "enabledPlugins": {
-    "nx@nx-claude-plugins": true
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "bd prime --hook-json",
+            "type": "command"
+          }
+        ],
+        "matcher": ""
+      }
+    ]
   },
   "sandbox": {
     "network": {
