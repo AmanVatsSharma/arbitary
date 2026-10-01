@@ -1,3 +1,3 @@
 pub mod risk;
 
-pub use risk::{Position, RiskConfig, RiskEngine};
+pub use risk::{PnL, Position, RiskEngine};
