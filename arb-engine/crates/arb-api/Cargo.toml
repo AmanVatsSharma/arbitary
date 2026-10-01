@@ -1,0 +1,13 @@
+[package]
+name = "arb-api"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+anyhow.workspace = true
+arb-engine = { path = "../arb-engine" }

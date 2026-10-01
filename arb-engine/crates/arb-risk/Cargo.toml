@@ -1,0 +1,13 @@
+[package]
+name = "arb-risk"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+arb-engine = { path = "../arb-engine" }

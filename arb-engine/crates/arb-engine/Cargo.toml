@@ -1,0 +1,15 @@
+[package]
+name = "arb-engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio.workspace = true
+anyhow.workspace = true
+arb-risk = { path = "../arb-risk" }
+arb-feeds = { path = "../arb-feeds" }
+arb-matcher = { path = "../arb-matcher" }
+arb-core = { path = "../arb-core" }
+tracing.workspace = true
