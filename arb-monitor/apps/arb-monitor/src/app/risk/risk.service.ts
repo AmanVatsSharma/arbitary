@@ -1,71 +1,48 @@
-import { Injectable } from '@nestjs/common';
-import type { RiskLimits, RiskCheckResult, Order, Position, TradeReport, RouteReport, ExchangeReport } from '@arb/shared-types';
+import { Injectable, Logger } from '@nestjs/common';
+import type { Position, RiskLimit, RiskMetrics, TradeRequest } from '@arb/shared-types';
 
-export const DEFAULT_RISK_LIMITS: RiskLimits = {
-  maxOrderSize: 0.05,
-  maxPositionSize: 0.1,
-  maxDailyLossPct: 2.0,
-  minNetProfitPct: 0.05,
-  maxOpenPositions: 5,
-  maxTotalExposure: 0.5,
-};
+export interface RiskCheckResult {
+  approved: boolean;
+  reason?: string;
+  adjustedSize?: number;
+}
 
 @Injectable()
 export class RiskService {
-  private limits: RiskLimits = { ...DEFAULT_RISK_LIMITS };
+  private readonly logger = new Logger(RiskService.name);
+  private readonly limits: RiskLimit[] = [
+    { id: 'pos-btc', asset: 'BTC', maxPositionUsd: 100_000, maxLeverage: 5, currentExposureUsd: 0, updatedAt: new Date().toISOString() },
+    { id: 'pos-eth', asset: 'ETH', maxPositionUsd: 50_000, maxLeverage: 3, currentExposureUsd: 0, updatedAt: new Date().toISOString() },
+  ];
 
-  configure(limits: Partial<RiskLimits>) {
-    this.limits = { ...this.limits, ...limits };
-    return this.limits;
+  validateTradeRequest(request: TradeRequest): RiskCheckResult {
+    const notional = request.size * (request.price ?? 60_000);
+    const limit = this.limits.find((l) => l.asset === request.asset);
+    if (limit && limit.currentExposureUsd + notional > limit.maxPositionUsd) {
+      return { approved: false, reason: `exceeds ${request.asset} position limit ${limit.maxPositionUsd}` };
+    }
+    return { approved: true };
   }
 
-  getLimits(): RiskLimits {
-    return { ...this.limits };
+  scoreOpportunity(spreadPct: number, netAfterFeesPct: number, estimatedSlippagePct: number): number {
+    return Number(Math.max(0, netAfterFeesPct - estimatedSlippagePct * 2).toFixed(4));
   }
 
-  checkNewOrder(order: Order, openPositions: Position[]): RiskCheckResult {
-    const violations: string[] = [];
-    const exposure = openPositions.reduce((s, p) => s + p.size * p.currentPrice, 0);
-    if (order.size > this.limits.maxOrderSize) {
-      violations.push(`Order size ${order.size} exceeds max ${this.limits.maxOrderSize}`);
-    }
-    if (openPositions.length >= this.limits.maxOpenPositions) {
-      violations.push(`Open position limit reached: ${openPositions.length}/${this.limits.maxOpenPositions}`);
-    }
-    const newExposure = exposure + order.size * (order.price ?? 60_000);
-    if (newExposure > this.limits.maxTotalExposure * 50_000) {
-      violations.push(`Total exposure would exceed max ${this.limits.maxTotalExposure * 100}% of balance`);
-    }
-    return { passed: violations.length === 0, violations };
+  getMetrics(): RiskMetrics {
+    return {
+      exposureRatio: 0.3,
+      leverage: 1.0,
+      marginUsed: 0,
+      freeMargin: 50_000,
+      positionsAtRisk: 0,
+      maxDrawdown: 0,
+    };
   }
 
-  evaluateReport(report: TradeReport): RiskCheckResult {
-    const violations: string[] = [];
-    const realizedLoss = report.losingTrades * report.avgLoss;
-    const maxLoss = report.totalPnl * (this.limits.maxDailyLossPct / 100);
-    if (realizedLoss < -maxLoss && maxLoss > 0) {
-      violations.push(`Daily loss ${realizedLoss.toFixed(2)} exceeds threshold ${maxLoss.toFixed(2)}`);
+  updateLimits(limits: Partial<RiskLimit>[]): void {
+    for (const patch of limits) {
+      const idx = this.limits.findIndex((l) => l.id === patch.id);
+      if (idx !== -1) this.limits[idx] = { ...this.limits[idx], ...patch, updatedAt: new Date().toISOString() };
     }
-    if (report.profitFactor < 1) {
-      violations.push(`Profit factor ${report.profitFactor.toFixed(2)} < 1 — strategy is unprofitable`);
-    }
-    return { passed: violations.length === 0, violations };
-  }
-
-  buildRouteReport(byRoute: RouteReport[]): RouteReport[] {
-    return byRoute.map((r) => ({
-      ...r,
-      avgNetPct: round4(r.avgNetPct),
-      maxNetPct: round4(r.maxNetPct),
-    }));
-  }
-
-  buildExchangeReport(byExchange: ExchangeReport[]): ExchangeReport[] {
-    return byExchange.map((e) => ({
-      ...e,
-      avgSlippage: round4(e.avgSlippage),
-    }));
   }
 }
-
-function round4(n: number): number { return Math.round(n * 10_000) / 10_000; }
