@@ -1,3 +1,3 @@
 pub mod db;
 
-pub use db::{DbHandle, EventRecord};
+pub use db::EventStore;

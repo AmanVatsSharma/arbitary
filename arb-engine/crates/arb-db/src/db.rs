@@ -1,36 +1,23 @@
-use std::sync::Arc;
-use tokio::sync::RwLock;
-use serde::{Deserialize, Serialize};
+use rusqlite::Connection;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EventRecord {
-    pub id: String,
-    pub kind: String,
-    pub payload: serde_json::Value,
-    pub ts_ms: i64,
+pub struct EventStore {
+    conn: Connection,
 }
 
-#[derive(Debug, Clone)]
-pub struct DbHandle {
-    inner: Arc<RwLock<Vec<EventRecord>>>,
-}
-
-impl DbHandle {
-    pub fn new() -> Self {
-        Self { inner: Arc::new(RwLock::new(vec![])) }
+impl EventStore {
+    pub fn open(path: &str) -> anyhow::Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS fills (id INTEGER PRIMARY KEY, symbol TEXT, side TEXT, price REAL, size REAL, fee REAL, ts_ms INTEGER);"
+        )?;
+        Ok(Self { conn })
     }
 
-    pub async fn append(&self, record: EventRecord) {
-        self.inner.write().await.push(record);
-    }
-
-    pub async fn all(&self) -> Vec<EventRecord> {
-        self.inner.read().await.clone()
-    }
-}
-
-impl Default for DbHandle {
-    fn default() -> Self {
-        Self::new()
+    pub fn append_fill(&self, fill: &arb_core::Fill) -> anyhow::Result<()> {
+        self.conn.execute(
+            "INSERT INTO fills (symbol, side, price, size, fee, ts_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (&fill.symbol, format!("{:?}", fill.side), fill.price, fill.size, fill.fee, fill.ts_ms),
+        )?;
+        Ok(())
     }
 }
