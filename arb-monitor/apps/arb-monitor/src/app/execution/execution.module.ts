@@ -1,12 +1,15 @@
 import { Module } from '@nestjs/common';
-import { ExecutionController } from './execution.controller';
 import { ExecutionService } from './execution.service';
-import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ExecutionController } from './execution.controller';
+import { BinanceExecutionStrategy } from './strategies/binance-execution.strategy';
+import { OkxExecutionStrategy } from './strategies/okx-execution.strategy';
+import { KuCoinExecutionStrategy } from './strategies/kucoin-execution.strategy';
+import { MexcExecutionStrategy } from './strategies/mexc-execution.strategy';
 
 @Module({
-  imports: [EventEmitterModule],
+  imports: [],
   controllers: [ExecutionController],
-  providers: [ExecutionService],
+  providers: [ExecutionService, BinanceExecutionStrategy, OkxExecutionStrategy, KuCoinExecutionStrategy, MexcExecutionStrategy],
   exports: [ExecutionService],
 })
 export class ExecutionModule {}
