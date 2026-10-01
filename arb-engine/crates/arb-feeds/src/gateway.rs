@@ -1,11 +1,9 @@
-use arb_core::*;
+use async_trait::async_trait;
 
-pub struct Gateway {
-    pub name: String,
-}
+pub struct Gateway;
 
 impl Gateway {
-    pub async fn connect(&mut self) -> anyhow::Result<()> {
+    pub async fn connect(&self, _config: &ExchangeConfig) -> anyhow::Result<()> {
         Ok(())
     }
 }

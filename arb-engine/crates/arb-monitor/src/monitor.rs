@@ -1,24 +1,18 @@
-use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
 
-#[derive(Debug, Clone, Copy)]
-pub enum Health {
-    Healthy,
-    Degraded(String),
-    Down,
-}
-
+#[derive(Debug)]
 pub struct Monitor {
-    last_ok: Instant,
+    rx: mpsc::Receiver<arb_feeds::Event>,
 }
 
 impl Monitor {
-    pub fn new() -> Self {
-        Self { last_ok: Instant::now() }
+    pub fn new(rx: mpsc::Receiver<arb_feeds::Event>) -> Self {
+        Self { rx }
     }
 
-    pub fn check(&mut self, ok: bool) -> Health {
-        if ok { self.last_ok = Instant::now(); Health::Healthy }
-        else if self.last_ok.elapsed() < Duration::from_secs(30) { Health::Degraded("heartbeat missed".into()) }
-        else { Health::Down }
+    pub async fn run(&mut self) {
+        while let Some(ev) = self.rx.recv().await {
+            let _ = ev;
+        }
     }
 }
