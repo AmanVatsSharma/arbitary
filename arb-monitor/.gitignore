@@ -28,6 +28,22 @@ node_modules
 /.sass-cache
 /connect.lock
 /coverage
+
+# frontend build artifacts
+/.next
+/out
+/dist-temp
+console-ui.log
+console.log
+
+# logs
+/logs
+/*.log
+
+# env
+.env
+.env.local
+.env.*.local
 /libpeerconnection.log
 npm-debug.log
 yarn-error.log
