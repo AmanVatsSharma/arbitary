@@ -1,0 +1,19 @@
+[package]
+name = "arb-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "arb"
+path = "src/main.rs"
+
+[dependencies]
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+arb-core = { path = "../arb-core" }
+arb-daemon = { path = "../arb-daemon" }
+arb-executor = { path = "../arb-executor" }
