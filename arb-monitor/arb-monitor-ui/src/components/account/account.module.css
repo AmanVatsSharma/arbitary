@@ -1,0 +1,32 @@
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.pad {
+  padding: 16px;
+}
+.unvalued {
+  color: var(--text-tertiary) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px;
+}
+.toggleRow {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  border-top: 1px solid var(--border-subtle);
+}

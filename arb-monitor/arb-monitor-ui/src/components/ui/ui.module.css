@@ -1,0 +1,513 @@
+/* Shared primitives. Flat, hairline, tokens only. */
+
+/* ───────── Page header ───────── */
+.pageHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.pageTitle {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.pageDesc {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  max-width: 68ch;
+}
+
+/* ───────── Panel ───────── */
+.panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  min-width: 0;
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.panelTitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.panelActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.panelBody {
+  padding: 16px;
+}
+.panelBodyFlush {
+  padding: 0;
+}
+.panelFoot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ───────── Button ───────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+.btnSm {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.btnIcon {
+  width: 32px;
+  padding: 0;
+}
+.btnIcon.btnSm {
+  width: 26px;
+}
+.btnPrimary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btnPrimary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.btnSecondary {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.btnSecondary:hover:not(:disabled) {
+  border-color: var(--text-tertiary);
+}
+.btnDanger {
+  background: transparent;
+  border-color: rgba(240, 97, 109, 0.5);
+  color: var(--sell);
+}
+.btnDanger:hover:not(:disabled) {
+  background: var(--sell-dim);
+}
+.btnGhost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.btnGhost:hover:not(:disabled) {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+/* ───────── Segmented control ───────── */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.segItem {
+  flex: 1;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.segItem:hover:not(:disabled):not([aria-checked='true']) {
+  color: var(--text-primary);
+}
+.segItem[aria-checked='true'] {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.segItem.segBuy[aria-checked='true'] {
+  background: var(--buy-dim);
+  border-color: rgba(46, 189, 133, 0.5);
+  color: var(--buy);
+}
+.segItem.segSell[aria-checked='true'] {
+  background: var(--sell-dim);
+  border-color: rgba(240, 97, 109, 0.5);
+  color: var(--sell);
+}
+.segItem:disabled {
+  opacity: 0.45;
+}
+
+/* ───────── Fields ───────── */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.hint {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.error {
+  font-size: 12px;
+  color: var(--sell);
+}
+.control {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  transition: border-color var(--t-fast);
+}
+.control:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.control:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-color: var(--accent);
+}
+.control::placeholder {
+  color: var(--text-disabled);
+}
+.control:disabled {
+  opacity: 0.5;
+}
+.controlInvalid {
+  border-color: var(--sell);
+}
+.select {
+  appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237b8698' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+/* ───────── Badge and status dot ───────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.badgeBuy {
+  color: var(--buy);
+  background: var(--buy-dim);
+  border-color: rgba(46, 189, 133, 0.35);
+}
+.badgeSell {
+  color: var(--sell);
+  background: var(--sell-dim);
+  border-color: rgba(240, 97, 109, 0.35);
+}
+.badgeWarn {
+  color: var(--warn);
+  background: var(--warn-dim);
+  border-color: rgba(227, 164, 58, 0.35);
+}
+.badgeAccent {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: rgba(91, 157, 255, 0.35);
+}
+.statusDot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+.statusDotAccent {
+  background: var(--accent);
+}
+.statusDotWarn {
+  background: var(--warn);
+}
+.statusDotSell {
+  background: var(--sell);
+}
+.statusDotBuy {
+  background: var(--buy);
+}
+.statusRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+/* ───────── KPI ───────── */
+.kpi {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 14px 16px;
+  min-width: 0;
+}
+.kpiLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.kpiValue {
+  margin: 8px 0 2px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kpiSub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ───────── Empty state ───────── */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 40px 24px;
+}
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+.emptyTitle {
+  font-size: 14px;
+  font-weight: 600;
+}
+.emptyDetail {
+  max-width: 46ch;
+  color: var(--text-secondary);
+}
+.emptyAction {
+  margin-top: 8px;
+}
+
+/* ───────── Inline alert ───────── */
+.alert {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+}
+.alertIcon {
+  flex: none;
+  margin-top: 1px;
+}
+.alertBody {
+  min-width: 0;
+  flex: 1;
+}
+.alertTitle {
+  font-weight: 600;
+}
+.alertDetail {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.alertAction {
+  display: inline-block;
+  margin-top: 6px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.alertAction:hover {
+  color: var(--accent-hover);
+}
+.alertError {
+  background: var(--sell-dim);
+  border-color: rgba(240, 97, 109, 0.35);
+}
+.alertError .alertIcon {
+  color: var(--sell);
+}
+.alertWarning {
+  background: var(--warn-dim);
+  border-color: rgba(227, 164, 58, 0.4);
+}
+.alertWarning .alertIcon {
+  color: var(--warn);
+}
+.alertInfo {
+  background: var(--accent-dim);
+  border-color: rgba(91, 157, 255, 0.3);
+}
+.alertInfo .alertIcon {
+  color: var(--accent);
+}
+
+/* ───────── Skeleton (static, no shimmer) ───────── */
+.skeleton {
+  display: block;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--bg-raised);
+}
+
+/* ───────── Dialog ───────── */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 10, 0.74);
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-height: calc(100vh - 32px);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-dialog);
+}
+.dialog:focus {
+  outline: none;
+}
+.dialogHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.dialogTitle {
+  font-size: 15px;
+}
+.dialogBody {
+  padding: 16px;
+  overflow: auto;
+}
+.dialogFoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* ───────── Toasts ───────── */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+}
+.toast {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-left-width: 3px;
+  border-radius: var(--radius-control);
+}
+.toastSuccess {
+  border-left-color: var(--accent);
+}
+.toastError {
+  border-left-color: var(--sell);
+}
+.toastWarning {
+  border-left-color: var(--warn);
+}
+.toastInfo {
+  border-left-color: var(--text-tertiary);
+}
+.toastIcon {
+  flex: none;
+  margin-top: 1px;
+}
+.toastSuccess .toastIcon {
+  color: var(--accent);
+}
+.toastError .toastIcon {
+  color: var(--sell);
+}
+.toastWarning .toastIcon {
+  color: var(--warn);
+}
+.toastText {
+  min-width: 0;
+  flex: 1;
+}
+.toastTitle {
+  font-weight: 600;
+}
+.toastDetail {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

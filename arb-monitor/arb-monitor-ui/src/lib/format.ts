@@ -1,4 +1,4 @@
-/* Re-usable format helpers — shared across trading components */
+/* Display formatting helpers. Money uses fmtMoney (exact); nothing here abbreviates a dollar amount. */
 
 export function fmtMs(ms: number) {
   if (ms >= 1_000) return `${(ms / 1_000).toFixed(1)}s`;
@@ -9,33 +9,6 @@ export function fmtMs(ms: number) {
 export function fmtPct(v: number, digits = 3) {
   const sign = v >= 0 ? '+' : '';
   return `${sign}${v.toFixed(digits)}%`;
-}
-
-export function fmtUSD(v: number, maxFraction = 2) {
-  if (Math.abs(v) >= 1_000_000_000) return `$${(v / 1_000_000_000).toFixed(2)}B`;
-  if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(2)}M`;
-  if (Math.abs(v) >= 1_000) return `$${(v / 1_000).toFixed(2)}k`;
-  return `$${v.toFixed(maxFraction)}`;
-}
-
-export function fmtUSDShort(v: number) {
-  if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(2)}M`;
-  if (Math.abs(v) >= 1_000) return `$${(v / 1_000).toFixed(2)}k`;
-  return `$${v.toFixed(2)}`;
-}
-
-export function fmtClock(date: Date) {
-  return date.toLocaleTimeString('en-US', {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-export function fmtLatencyBar(pct: number) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  return `linear-gradient(to right, var(--green) ${clamped}%, transparent ${clamped}%)`;
 }
 
 export function fmtNum(v: number, maxFraction = 2): string {
@@ -58,4 +31,40 @@ export function agoLabel(ts: number): string {
   if (diff < 60_000) return `${Math.floor(diff / 1000)}s ago`;
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
   return `${Math.floor(diff / 3_600_000)}h ago`;
+}
+
+/** Exact US-dollar amount ($1,000.00), for limits, balances and order sizes where abbreviation would mislead. */
+export function fmtMoney(v: number): string {
+  return v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+/** "2026-10-04 12:03 UTC", or '' for an unparseable value. */
+export function fmtUtcDateTime(value: string | number | Date): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const iso = d.toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+/** Plain grouped decimal with no k/M abbreviation, for order sizes and prices. */
+export function fmtDecimal(v: number, maxFraction = 8): string {
+  return v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: maxFraction });
+}
+
+/** Milliseconds, or "-" when the value is missing, negative or not finite (never a made-up number). */
+export function fmtMsOrDash(v: number | null | undefined): string {
+  // A negative duration is not a measurement (the backend uses -1 for a failed probe).
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? fmtMs(v) : '-';
+}
+
+/** Signed dollar amount with the sign in front of the dollar sign: +$17.37, -$109.83. */
+export function fmtSignedMoney(v: number): string {
+  const text = fmtMoney(Math.abs(v));
+  if (text === '$0.00') return text; // rounds to zero: no sign
+  return `${v < 0 ? '-' : '+'}${text}`;
+}
+
+/** Fixed number of decimals with grouping (120.42, 90.00), for columns that must line up. */
+export function fmtFixed(v: number, digits = 2): string {
+  return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }

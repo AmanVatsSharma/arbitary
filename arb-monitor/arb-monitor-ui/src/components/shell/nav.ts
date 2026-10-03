@@ -1,0 +1,14 @@
+import { Activity, ArrowLeftRight, CandlestickChart, LayoutDashboard, Settings, Wallet } from '../ui/icons';
+
+/** The single source for navigation: the sidebar renders it, tests and screenshots enumerate it. */
+export const NAV = [
+  { href: '/', label: 'Overview', icon: LayoutDashboard },
+  { href: '/market', label: 'Market', icon: CandlestickChart },
+  { href: '/trade', label: 'Trade', icon: ArrowLeftRight },
+  { href: '/account', label: 'Account', icon: Wallet },
+  { href: '/system', label: 'System', icon: Activity },
+  { href: '/settings', label: 'Settings', icon: Settings },
+] as const;
+
+export const isActive = (pathname: string, href: string) =>
+  href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);

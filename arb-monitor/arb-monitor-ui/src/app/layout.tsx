@@ -1,21 +1,21 @@
 import type { Metadata } from 'next';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
 import './global.css';
+import { AppShell } from '../components/shell/AppShell';
+import { Toaster } from '../components/ui';
 
 export const metadata: Metadata = {
-  title: 'ARB·MONITOR — Cross-Exchange Arbitrage Terminal',
-  description:
-    'Live cross-exchange arbitrage opportunities: route ranking, heatmap matrix, quotes comparison and venue latency, streamed over SSE.',
+  title: 'Arbitary — Binance trading terminal',
+  description: 'Cross-exchange arbitrage monitoring with real Binance order execution.',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        {children}
+        <AppShell>{children}</AppShell>
+        <Toaster />
       </body>
     </html>
   );

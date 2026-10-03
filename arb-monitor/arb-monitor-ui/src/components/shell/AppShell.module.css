@@ -1,0 +1,223 @@
+/* Shell: fixed sidebar, 48px top bar, scrolling main. Below 900px the sidebar becomes an icon rail. */
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  grid-template-areas:
+    'side top'
+    'side main';
+  height: 100dvh;
+  background: var(--bg-app);
+}
+
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.skip:focus {
+  top: 8px;
+}
+
+/* ───────── Sidebar ───────── */
+.sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--topbar-h);
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.brand svg {
+  color: var(--accent);
+  flex: none;
+}
+.brandText {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-weight: 500;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.navItem svg {
+  flex: none;
+}
+.navItem:hover {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+.navItemActive,
+.navItemActive:hover {
+  background: var(--accent-dim);
+  color: var(--text-primary);
+}
+.navItemActive::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.navItemActive svg {
+  color: var(--accent);
+}
+
+.sidebarFoot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.clock {
+  color: var(--text-tertiary);
+}
+
+/* ───────── Top bar ───────── */
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 24px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.topbarRight {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.chipGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.chipLink {
+  display: inline-flex;
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+.chipMuted {
+  margin-left: 6px;
+  color: var(--text-tertiary);
+}
+
+/* ───────── Main ───────── */
+.main {
+  grid-area: main;
+  overflow: auto;
+  padding: 24px;
+  min-width: 0;
+}
+.main:focus {
+  outline: none;
+}
+.content {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+/* Text that stays available to assistive tech when the rail hides it visually. */
+@media (max-width: 899px) {
+  .shell {
+    grid-template-columns: var(--sidebar-w-rail) minmax(0, 1fr);
+  }
+  .brand {
+    justify-content: center;
+    padding: 0;
+  }
+  .brandText,
+  .clock {
+    display: none;
+  }
+  .nav {
+    padding: 12px 8px;
+  }
+  .navItem {
+    justify-content: center;
+    padding: 0;
+  }
+  .navItemActive::before {
+    left: -8px;
+  }
+  .labelText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .sidebarFoot {
+    align-items: center;
+    padding: 12px 0;
+  }
+  .topbar {
+    padding: 0 12px;
+  }
+  .main {
+    padding: 16px 12px;
+  }
+}
+
+@media (max-width: 599px) {
+  .hideNarrow,
+  .chipMuted {
+    display: none;
+  }
+  .topbarRight {
+    gap: 8px;
+  }
+}

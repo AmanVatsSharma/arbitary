@@ -1,0 +1,164 @@
+.layout {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ───────── Ticket ───────── */
+.ticketForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fieldLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.estimate {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-app);
+}
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.rowLabel {
+  color: var(--text-tertiary);
+}
+.rowValue {
+  color: var(--text-primary);
+  text-align: right;
+}
+.rowValueStrong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.problems {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.notes {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.submitRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.submitRow button {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ───────── Review dialog ───────── */
+.reviewRows {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.reviewRows .row {
+  font-size: 13px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.notice {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-control);
+  background: var(--warn-dim);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+.fineprint {
+  margin-top: 10px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+/* ───────── Result ───────── */
+.resultHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.resultHead svg {
+  color: var(--accent);
+}
+.resultRows {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tablePad {
+  padding: 16px;
+}
+
+@media (max-width: 1099px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.problem svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+
+.rowValue:global(.buy) {
+  color: var(--buy);
+}
+.rowValue:global(.sell) {
+  color: var(--sell);
+}

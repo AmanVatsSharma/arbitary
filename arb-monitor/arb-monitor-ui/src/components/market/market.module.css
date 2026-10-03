@@ -1,0 +1,38 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.bestRoute {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bestRoute__route {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bestRoute__figures {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.bestRoute__figures > span:first-child {
+  font-size: 22px;
+  font-weight: 600;
+}
+.bestRoute__title {
+  font-size: 15px;
+  font-weight: 600;
+}

@@ -1,0 +1,78 @@
+/* Dense data tables. Header labels are small caps, numbers are right-aligned tabular mono. */
+.wrap {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.table th {
+  position: sticky;
+  top: 0;
+  height: 32px;
+  padding: 0 12px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+.table td {
+  height: var(--row-h);
+  padding: 0 12px;
+  white-space: nowrap;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table tbody tr:hover td {
+  background: var(--bg-raised);
+}
+/* Numeric columns: add className={t.n} to both th and td. */
+.n {
+  text-align: right !important;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'zero';
+}
+.dim {
+  color: var(--text-secondary) !important;
+}
+/* Stale data is de-emphasised but must stay readable (tertiary text is about 5:1 on the surface). */
+.rowStale td {
+  color: var(--text-tertiary);
+}
+.exCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.exSwatch {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 1px;
+}
+.empty {
+  padding: 28px 12px !important;
+  text-align: center;
+  color: var(--text-tertiary) !important;
+}
+
+/* Gain/loss and side colouring: the global utilities lose to `.table td { color }` on specificity. */
+.table td:global(.buy) {
+  color: var(--buy);
+}
+.table td:global(.sell) {
+  color: var(--sell);
+}
+.table td:global(.warn) {
+  color: var(--warn);
+}
