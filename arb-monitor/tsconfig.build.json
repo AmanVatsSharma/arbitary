@@ -1,0 +1,29 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist-temp",
+    "rootDir": ".",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "target": "es2015",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
+    "declaration": false,
+    "skipLibCheck": true,
+    "ignoreDeprecations": "6.0",
+    "types": ["jest"]
+  },
+  "include": [
+    "src/**/*",
+    "shared-types/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "tmp",
+    "dist",
+    "dist-temp",
+    "**/*.spec.ts",
+    "**/*.test.ts"
+  ]
+}

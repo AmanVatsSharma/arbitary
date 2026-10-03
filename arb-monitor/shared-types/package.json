@@ -1,0 +1,11 @@
+{
+  "name": "@arb-monitor/shared-types",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "main": "./dist/shared-types/src/index.js",
+  "types": "./dist/shared-types/src/index.d.ts",
+  "dependencies": {
+    "tslib": "^2.3.0"
+  }
+}

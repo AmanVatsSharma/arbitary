@@ -1,0 +1,23 @@
+{
+  "name": "arb-monitor-ui",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "arb-monitor-ui/src",
+  "projectType": "application",
+  "tags": [],
+  "targets": {
+    "serve": {
+      "executor": "@nx/next:server",
+      "options": {
+        "buildTarget": "arb-monitor-ui:build",
+        "dev": true,
+        "port": 3001
+      }
+    },
+    "build": {
+      "executor": "@nx/next:build",
+      "options": {
+        "outputPath": "dist/arb-monitor-ui"
+      }
+    }
+  }
+}
