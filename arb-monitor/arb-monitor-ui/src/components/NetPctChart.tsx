@@ -3,6 +3,7 @@
 import { memo, useMemo } from 'react';
 import { useDashboardState } from '../lib/stream-store';
 import { fmtMs, fmtNum, fmtPct, fmtPrice } from '../lib/format';
+import { Sparkline } from './Sparkline';
 import { EXCHANGE_META } from './exchange-meta';
 import styles from './BestOpportunity.module.css';
 

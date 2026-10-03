@@ -197,12 +197,13 @@ function OrderPanelBase() {
         // row shows the real post-execution state from Binance.
         const refreshed = await fetch(`/api/execution/orders/${placed.id ?? requestId}`, { cache: 'no-store' }).then((r) => r.json()).catch(() => placed);
         const source = refreshed?.order ?? refreshed ?? placed;
+        const filledSize = (source as { filledSize?: number }).filledSize ?? 0;
         tradingStore.updateOrder(requestId, {
-          status: (source as { status?: string }).status ?? 'submitted',
-          filledQty: (source as { filledSize?: number }).filledSize ?? 0,
+          status: ((source as { status?: string }).status ?? 'submitted') as OrderRequest['status'],
+          filledQty: filledSize,
           avgFillPrice: (source as { avgFillPrice?: number }).avgFillPrice ?? 0,
           latencyMs: currentRank?.latencyMs ?? 0,
-          filledAt: (source as { filledSize?: number }).filledSize && (source as { filledSize?: number }).filledSize >= qty ? Date.now() : null,
+          filledAt: filledSize > 0 && filledSize >= qty ? Date.now() : null,
         });
         setToast({
           id: crypto.randomUUID(),

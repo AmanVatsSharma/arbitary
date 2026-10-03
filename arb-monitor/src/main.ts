@@ -12,8 +12,11 @@ async function bootstrap() {
   app.enableCors({ origin: true });
   app.enableShutdownHooks();
   const port = process.env.PORT || 3000;
-  await app.listen(port);
-  Logger.log(`🚀 Application is running on: http://localhost:${port}/${globalPrefix}`);
+  // HOST is optional: unset keeps Nest's default bind; set HOST=127.0.0.1 to keep the
+  // (unauthenticated) API off the public interface.
+  const host = process.env.HOST?.trim();
+  await (host ? app.listen(port, host) : app.listen(port));
+  Logger.log(`🚀 Application is running on: http://${host || 'localhost'}:${port}/${globalPrefix}`);
 
   try {
     const sseModule = await import('./sse-server');

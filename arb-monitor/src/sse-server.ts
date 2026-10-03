@@ -86,7 +86,7 @@ export function startServer(port = 3001) {
   });
 
   return new Promise<void>((resolve) => {
-    server.listen(port, '0.0.0.0', () => {
+    server.listen(port, process.env.HOST?.trim() || '0.0.0.0', () => {
       console.log(`[sse-server] quotes stream running at http://localhost:${port}/api/stream/market`);
       resolve();
     });
