@@ -1,0 +1,9 @@
+[package]
+name = "order-book"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arb-core = { path = "../arb-core" }
+serde = { workspace = true }
+tokio = { workspace = true }

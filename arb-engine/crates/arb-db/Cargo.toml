@@ -1,0 +1,12 @@
+[package]
+name = "arb-db"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arb-core = { path = "../arb-core" }
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }

@@ -1,0 +1,8 @@
+[package]
+name = "exchange-endpoint"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arb-core = { path = "../arb-core" }
+serde = { workspace = true }

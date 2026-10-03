@@ -1,0 +1,14 @@
+[package]
+name = "engine-cli"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "arb"
+path = "src/main.rs"
+
+[dependencies]
+arb-engine = { path = "../arb-engine" }
+clap = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }

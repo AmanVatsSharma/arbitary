@@ -1,0 +1,13 @@
+[package]
+name = "arb-engine"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arb-core = { path = "../../arb-core" }
+arb-feeds = { path = "../../arb-feeds" }
+arb-matcher = { path = "../../arb-matcher" }
+arb-risk = { path = "../../arb-risk" }
+arb-executor = { path = "../../arb-executor" }
+tokio = { workspace = true }
+anyhow = { workspace = true }

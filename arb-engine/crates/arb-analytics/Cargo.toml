@@ -1,0 +1,10 @@
+[package]
+name = "arb-analytics"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arb-core = { path = "../arb-core" }
+tokio = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }

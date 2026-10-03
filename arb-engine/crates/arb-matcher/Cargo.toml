@@ -1,0 +1,11 @@
+[package]
+name = "arb-matcher"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arb-core = { path = "../arb-core" }
+arb-feeds = { path = "../arb-feeds" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }

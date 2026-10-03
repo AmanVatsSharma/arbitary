@@ -1,0 +1,12 @@
+[package]
+name = "arb-api"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arb-core = { path = "../arb-core" }
+arb-db = { path = "../arb-db" }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }
