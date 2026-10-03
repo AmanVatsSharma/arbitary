@@ -128,7 +128,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-Run from `arb-monitor/` (the git repo — `arbitary/` itself is not one) unless noted. The root `package.json` has `"scripts": {}`, so there are no npm scripts. `README.md`, `Dockerfile`, `docker-compose.yml` and `.github/workflows/ci.yml` describe an older Nx layout (`apps/arb-monitor`, `npm run build -- --projects …`) and do not work as written.
+Run from `arb-monitor/` (the Nx workspace root, inside the `arbitary` monorepo) unless noted. The root `package.json` has `"scripts": {}`, so there are no npm scripts. `README.md`, `Dockerfile`, `docker-compose.yml` and `.github/workflows/ci.yml` describe an older Nx layout (`apps/arb-monitor`, `npm run build -- --projects …`) and do not work as written.
 
 ```bash
 # shared-types — build first; its package.json `main` points at the gitignored dist/ (run from arb-monitor/shared-types/)
@@ -161,7 +161,9 @@ Baseline: 29 pass, 7 fail — all in `pnl-calculator.service.spec.ts`, which is 
 
 ## Architecture Overview
 
-`arbitary/` is a workspace folder holding three independent git repos:
+`arbitary/` is a **single git monorepo** — remote `github.com/AmanVatsSharma/arbitary` (**private**), branch `master` — holding three projects. Each was imported with its full history under its own folder (`git log -- arb-monitor/` works):
+
+> **Git notes (2026-10-03).** The three former nested repos were merged into this one; their original `.git` directories and verified `git bundle`s are kept **outside the project** in `../arbitary-git-backups/` (`arb-monitor.git`, `arb-engine.git`, `arb-ui.git` and `*.bundle`). Never re-create nested `.git` directories. Only a root-level `.github/` runs on GitHub, so `arb-monitor/.github/workflows/ci.yml` is inert (it was broken anyway). `.env.*` (except `.env.example`) is gitignored — keep it that way, the repo history is permanent. Run Nx/npm commands from `arb-monitor/` as before. This file and `SERVER-HANDOFF.md` describe the production server (IP, hosts, other project names) — **never make this repo public**. Beads/Dolt data is not pushed (only bd's config files are tracked).
 
 - **arb-monitor/** — the product. An Nx workspace on paper, but the backend that actually runs is compiled with plain `tsc`.
   - `src/` — the **live** NestJS backend (`src/main.ts`, module wiring in `src/app/app.module.ts`). `apps/arb-monitor/` is an older Nx/webpack copy with its own `main.ts` and different modules (`exchange/`, `arb/`, `rebalance/`); it is what `nx build|test arb-monitor` and the README target, and it is not what runs in production.
