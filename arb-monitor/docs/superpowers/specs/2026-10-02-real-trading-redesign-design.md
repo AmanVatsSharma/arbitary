@@ -84,7 +84,7 @@ API (all under `/api`):
 Validation on `PUT /settings/exchange` (signed requests, `recvWindow` 5000):
 1. `GET /api/v3/account` → must succeed and `canTrade === true`.
 2. `GET /sapi/v1/account/apiRestrictions` → reject with 422 if `enableWithdrawals` is true; capture `ipRestrict` (warn if false).
-Errors map to: 400 malformed, 422 policy (withdrawals enabled / cannot trade), 401/403 Binance rejected the key, 502 Binance unreachable, 503 no DB or no master key.
+Errors map to: 400 malformed, 422 policy or key rejected (`withdrawals_enabled`, `cannot_trade`, `binance_rejected` — 422 rather than 401/403, because the app has no login and 401 would be misleading), 502 Binance unreachable, 503 no DB or no master key. All errors carry a machine-readable `code` and a human `message`.
 
 ### 4.3 Order guardrails
 
