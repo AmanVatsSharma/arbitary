@@ -41,8 +41,10 @@ console.log
 /logs
 /*.log
 
-# env
+# env (never commit credentials; only the example file is tracked)
 .env
+.env.*
+!.env.example
 .env.local
 .env.*.local
 /libpeerconnection.log
