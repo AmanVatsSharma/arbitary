@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { TradeResult } from '../trade-executor/trade-executor.service';
+import { DatabaseService } from '../database/database.service';
 
 export interface PnLReport {
   tradeId: string;
@@ -29,8 +30,40 @@ export interface DailyPnlSummary {
  * Calculates P&L metrics per trade and over time.
  */
 @Injectable()
-export class PnLCalculatorService {
+export class PnLCalculatorService implements OnModuleInit {
   private readonly history: PnLReport[] = [];
+
+  constructor(private readonly db: DatabaseService) { }
+
+  /** Restore PnL history from PostgreSQL so stats survive restarts. */
+  async onModuleInit(): Promise<void> {
+    if (!this.db.isReady) return;
+    try {
+      const persisted = (await this.db.loadPnlReports(500)) as Array<Partial<PnLReport>>;
+      for (const r of persisted) {
+        if (r && r.tradeId) {
+          this.history.push({
+            tradeId: r.tradeId,
+            pnl: Number(r.pnl ?? 0),
+            pnlPct: Number(r.pnlPct ?? 0),
+            profitable: Boolean(r.profitable),
+            fee: Number(r.fee ?? 0),
+            netPnl: Number(r.netPnl ?? 0),
+            classification: (r.classification as PnLReport['classification']) ?? 'scalp',
+            riskAdjustedReturn: Number(r.riskAdjustedReturn ?? 0),
+            sharpeRatio: Number(r.sharpeRatio ?? 0),
+            timestamp: r.timestamp ?? new Date().toISOString(),
+          });
+        }
+      }
+      if (persisted.length > 0) {
+        // eslint-disable-next-line no-console
+        console.log(`[PnLCalculator] Restored ${persisted.length} PnL reports from PostgreSQL`);
+      }
+    } catch {
+      /* non-fatal */
+    }
+  }
 
   calculateTradePnl(result: TradeResult): PnLReport {
     const entryPrice = result.side === 'buy' ? result.avgFillPrice : result.avgFillPrice;
@@ -80,6 +113,19 @@ export class PnLCalculatorService {
     this.history.push(report);
     if (this.history.length > 10_000) this.history.shift();
     report.sharpeRatio = this.calculateSharpe(this.history.map(e => e.netPnl));
+
+    // Persist to PostgreSQL (non-blocking, failure-tolerant)
+    void this.db.savePnlReport({
+      tradeId: report.tradeId,
+      pnl: report.pnl,
+      pnlPct: report.pnlPct,
+      profitable: report.profitable,
+      fee: report.fee,
+      netPnl: report.netPnl,
+      classification: report.classification,
+      riskAdjustedReturn: report.riskAdjustedReturn,
+      sharpeRatio: report.sharpeRatio,
+    });
   }
 
   getHistory() {

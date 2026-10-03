@@ -8,9 +8,10 @@ import styles from './ui.module.css';
 
 function AutoTradePanelBase() {
   const { config, updateConfig } = useAutoTradeConfig();
-  // Real open orders from the trading store (placed this session, not yet filled/cancelled)
-  const openOrders = useTradingState((s) =>
-    s.orders.filter((o) => o.status === 'pending' || o.status === 'submitted' || o.status === 'partially_filled'),
+  // Use stable selectors — never return derived arrays from useTradingState
+  const orders = useTradingState((s) => s.orders);
+  const openOrders = orders.filter(
+    (o) => o.status === 'pending' || o.status === 'submitted' || o.status === 'partially_filled',
   );
 
   const toggleEnabled = useCallback(async () => {

@@ -3,7 +3,20 @@ import { ExecutionService } from './execution.service';
 
 @Controller('execution')
 export class ExecutionController {
-  constructor(private readonly executionService: ExecutionService) {}
+  constructor(private readonly executionService: ExecutionService) { }
+
+  /** Live Binance account balances — the "Binance panel" wallet view. */
+  @Get('account')
+  getAccount() {
+    return this.executionService.getAccountBalance();
+  }
+
+  /** Live Binance trade history for the default symbol. */
+  @Get('my-trades')
+  getMyTrades(@Query('limit') limit?: string) {
+    const n = limit ? parseInt(limit, 10) : 20;
+    return this.executionService.getRecentTrades(Number.isFinite(n) ? n : 20);
+  }
 
   @Get('orders')
   listOrders(@Query('exchange') exchange?: string) {

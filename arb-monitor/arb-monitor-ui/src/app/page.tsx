@@ -5,6 +5,7 @@ import { QuotesMatrix } from '@/components/QuotesMatrix';
 import { ArbOpportunities } from '@/components/ArbOpportunities';
 import { OrderPanel } from '@/components/OrderPanel';
 import { TradeHistory } from '@/components/TradeHistory';
+import { BinancePanel } from '@/components/BinancePanel';
 import { DualLegPanel } from '@/components/DualLegPanel';
 import { AutoTradePanel } from '@/components/AutoTradePanel';
 import { StatusBar } from '@/components/StatusBar';
@@ -14,13 +15,14 @@ import { useDashboardState } from '@/lib/stream-store';
 import { useTradingState } from '@/lib/trading-store';
 import { fmtUSD } from '@/lib/format';
 
-type Tab = 'market' | 'trade' | 'opportunities' | 'history';
+type Tab = 'market' | 'trade' | 'opportunities' | 'history' | 'binance';
 
 const NAV_ITEMS: { id: Tab; icon: string; label: string }[] = [
-  { id: 'market',        icon: '📊', label: 'Market' },
+  { id: 'market', icon: '📊', label: 'Market' },
   { id: 'opportunities', icon: '⚡', label: 'Arbitrage' },
-  { id: 'trade',         icon: '🔁', label: 'Execute' },
-  { id: 'history',       icon: '📋', label: 'History' },
+  { id: 'trade', icon: '🔁', label: 'Execute' },
+  { id: 'history', icon: '📋', label: 'History' },
+  { id: 'binance', icon: '🏦', label: 'Binance' },
 ];
 
 function KpiCard({ label, value, sub, color, pulse }: { label: string; value: string; sub?: string; color?: string; pulse?: boolean }) {
@@ -48,15 +50,18 @@ export default function RootPage() {
 
   // Live data from SSE stream
   const opportunities = useDashboardState((s) => s.opportunities);
-  const quotes        = useDashboardState((s) => s.quotes);
-  const connStatus    = useDashboardState((s) => s.connection.status);
+  const quotes = useDashboardState((s) => s.quotes);
+  const connStatus = useDashboardState((s) => s.connection.status);
 
-  // Trading state
+  // Trading state - use stable primitive/array refs, derive locally
   const orders = useTradingState((s) => s.orders);
-  const pnl    = useTradingState((s) => s.pnlSummary);
+  const pnl = useTradingState((s) => s.pnlSummary);
 
   const bestOpp = opportunities[0];
   const freshQuotes = quotes.filter((q) => Date.now() - q.receivedAt <= 6_000 && q.bid > 0);
+  const openOrderCount = orders.filter(
+    (o) => o.status === 'pending' || o.status === 'submitted',
+  ).length;
 
   // Live clock
   useEffect(() => {
@@ -68,7 +73,7 @@ export default function RootPage() {
 
   const statusColor =
     connStatus === 'live' ? 'var(--green)' :
-    connStatus === 'reconnecting' ? 'var(--yellow)' : 'var(--red)';
+      connStatus === 'reconnecting' ? 'var(--yellow)' : 'var(--red)';
 
   return (
     <div className="root-layout">
@@ -140,7 +145,7 @@ export default function RootPage() {
           />
           <KpiCard
             label="Open Orders"
-            value={String(orders.filter(o => o.status === 'pending' || o.status === 'submitted').length)}
+            value={String(openOrderCount)}
             sub="active positions"
             color="var(--amber)"
           />
@@ -177,6 +182,12 @@ export default function RootPage() {
           {tab === 'history' && (
             <div className="page-grid-single animate-fadeIn">
               <TradeHistory />
+            </div>
+          )}
+
+          {tab === 'binance' && (
+            <div className="page-grid-single animate-fadeIn">
+              <BinancePanel />
             </div>
           )}
         </div>

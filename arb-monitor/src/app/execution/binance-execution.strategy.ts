@@ -21,6 +21,9 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
   private apiKey = '';
   private apiSecret = '';
   private configured = false;
+  /** Circuit breaker: after an auth rejection (HTTP 401/-2015), pause signed
+   *  requests for 60s so we don't hammer the exchange with bad credentials. */
+  private authBlockedUntil = 0;
 
   constructor(private readonly ws: WsEventsGateway) {
     const raw = process.env.BINANCE_BASE_URL?.trim();
@@ -32,6 +35,7 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
     this.apiKey = key.trim();
     this.apiSecret = secret.trim();
     this.configured = !!(this.apiKey && this.apiSecret);
+    this.authBlockedUntil = 0; // fresh credentials lift the circuit breaker
     this.logger.log(
       this.configured
         ? `Binance live strategy configured (baseUrl=${this.baseUrl})`
@@ -49,6 +53,20 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
 
   async execute(order: Order): Promise<ExecutionResult> {
     this.ensureConfigured();
+
+    // Reject malformed orders before they reach the exchange.
+    if (!Number.isFinite(order.size) || order.size <= 0) {
+      throw new Error(
+        `Invalid order size "${order.size}" — refusing to send to Binance. ` +
+        'Check the quantity field in the order form.',
+      );
+    }
+    if (order.type !== 'market' && (!Number.isFinite(order.price) || (order.price ?? 0) <= 0)) {
+      throw new Error(
+        `Invalid limit price "${order.price}" — refusing to send to Binance. ` +
+        'Limit orders require a positive price.',
+      );
+    }
 
     const binanceSymbol = this.normaliseSymbol(order.exchange, order.route);
     const side = order.side === 'buy' ? 'BUY' : 'SELL';
@@ -88,16 +106,16 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
 
     const fill = filledQty > 0
       ? {
-          id: typeof data.clientOrderId === 'string' ? data.clientOrderId : `fill_${Date.now()}`,
-          orderId,
-          exchange: 'binance' as ExchangeType,
-          side: order.side,
-          price: avgFillPrice ?? 0,
-          size: filledQty,
-          fee: 0,
-          feeAsset: (order.side === 'buy' ? 'QUOTE' : 'BASE') as 'QUOTE' | 'BASE',
-          timestamp: new Date().toISOString(),
-        }
+        id: typeof data.clientOrderId === 'string' ? data.clientOrderId : `fill_${Date.now()}`,
+        orderId,
+        exchange: 'binance' as ExchangeType,
+        side: order.side,
+        price: avgFillPrice ?? 0,
+        size: filledQty,
+        fee: 0,
+        feeAsset: (order.side === 'buy' ? 'QUOTE' : 'BASE') as 'QUOTE' | 'BASE',
+        timestamp: new Date().toISOString(),
+      }
       : undefined;
 
     if (fill) {
@@ -176,7 +194,7 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
     }
   }
 
-  async getOpenOrders(_exchange?: string): Promise<Order[]> {
+  async getOpenOrders(_exchange?: ExchangeType): Promise<Order[]> {
     this.ensureConfigured();
     const symbol = this.defaultSymbol;
     try {
@@ -186,6 +204,54 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
       return (Array.isArray(data) ? data : []).map((o) => this.binanceOrderToDomain(o));
     } catch (err) {
       this.logger.warn(`getOpenOrders failed: ${(err as Error).message}`);
+      return [];
+    }
+  }
+
+  /** Live account balances straight from Binance (the "Binance panel" view). */
+  async getAccountBalance(): Promise<Array<{ asset: string; free: number; locked: number }>> {
+    this.ensureConfigured();
+    try {
+      const data = (await this.signedRequest('GET', '/api/v3/account', {})) as {
+        balances?: Array<{ asset: string; free: string; locked: string }>;
+      };
+      return (data.balances ?? [])
+        .map((b) => ({
+          asset: b.asset,
+          free: parseFloat(b.free) || 0,
+          locked: parseFloat(b.locked) || 0,
+        }))
+        .filter((b) => b.free > 0 || b.locked > 0);
+    } catch (err) {
+      this.logger.warn(`getAccountBalance failed: ${(err as Error).message}`);
+      return [];
+    }
+  }
+
+  /** Recent executed trades for the default symbol, straight from Binance. */
+  async getRecentTrades(limit = 20): Promise<Array<{
+    id: string; orderId: string; price: number; qty: number; quoteQty: number;
+    commission: number; commissionAsset: string; side: 'buy' | 'sell'; time: string;
+  }>> {
+    this.ensureConfigured();
+    try {
+      const data = (await this.signedRequest('GET', '/api/v3/myTrades', {
+        symbol: this.defaultSymbol,
+        limit: String(Math.min(Math.max(limit, 1), 100)),
+      })) as unknown as Array<Record<string, unknown>>;
+      return (Array.isArray(data) ? data : []).map((t) => ({
+        id: String(t.id ?? ''),
+        orderId: String(t.orderId ?? ''),
+        price: parseFloat(String(t.price ?? '0')) || 0,
+        qty: parseFloat(String(t.qty ?? '0')) || 0,
+        quoteQty: parseFloat(String(t.quoteQty ?? '0')) || 0,
+        commission: parseFloat(String(t.commission ?? '0')) || 0,
+        commissionAsset: String(t.commissionAsset ?? ''),
+        side: t.isBuyer === true ? 'buy' : 'sell',
+        time: new Date(Number(t.time) || Date.now()).toISOString(),
+      }));
+    } catch (err) {
+      this.logger.warn(`getRecentTrades failed: ${(err as Error).message}`);
       return [];
     }
   }
@@ -275,8 +341,21 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
     path: string,
     params: Record<string, string>,
   ): Promise<Record<string, unknown>> {
-    const url = new URL(this.baseUrl + path);
-    const query = new URLSearchParams(params).toString();
+    // Circuit breaker: skip signed calls entirely while auth is known-bad.
+    if (Date.now() < this.authBlockedUntil) {
+      throw new Error(
+        'Binance auth circuit open — credentials were rejected. Reconfigure via POST /api/execution/config.',
+      );
+    }
+
+    // Binance requires timestamp + recvWindow on every signed endpoint.
+    // Inject them here so every call site is always compliant.
+    const fullParams: Record<string, string> = {
+      recvWindow: '5000',
+      ...params,
+      timestamp: String(Date.now()),
+    };
+    const query = new URLSearchParams(fullParams).toString();
 
     const signature = this.hmac(query);
     const target = `${path}?${query}&signature=${signature}`;
@@ -288,6 +367,12 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
 
     if (!res.ok) {
       const body = await res.text().catch(() => '');
+      if (res.status === 401 || body.includes('"code":-2015')) {
+        this.authBlockedUntil = Date.now() + 60_000;
+        this.logger.error(
+          'Binance rejected credentials (HTTP 401 / -2015). Pausing signed requests for 60s — set valid keys via POST /api/execution/config.',
+        );
+      }
       throw new Error(`Binance ${method} ${path} → HTTP ${res.status}: ${body.slice(0, 300)}`);
     }
 

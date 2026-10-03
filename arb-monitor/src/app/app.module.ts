@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DatabaseModule } from './database/database.module';
 import { ExecutionModule } from './execution/execution.module';
 import { RiskModule } from './risk/risk.module';
 import { AutoTradeModule } from './auto-trade/auto-trade.module';
@@ -13,6 +14,7 @@ import { PortfolioModule } from './portfolio/portfolio.module';
 
 @Module({
   imports: [
+    DatabaseModule,
     ExecutionModule,
     RiskModule,
     AutoTradeModule,
@@ -26,4 +28,4 @@ import { PortfolioModule } from './portfolio/portfolio.module';
     PortfolioModule,
   ],
 })
-export class AppModule {}
+export class AppModule { }
