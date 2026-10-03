@@ -1,13 +1,23 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 
+/** Thrown by strict queries when Postgres is unavailable. Callers must fail closed. */
+export class DatabaseUnavailableError extends Error {
+    constructor() {
+        super('Database unavailable');
+        this.name = 'DatabaseUnavailableError';
+    }
+}
+
 /**
  * PostgreSQL persistence layer for the arbitary project.
  *
  * - Connects via DATABASE_URL (or sensible localhost defaults).
  * - Auto-creates its own schema on boot (idempotent migrations).
- * - All failures are non-fatal: trading continues even if the DB is down
- *   (data is buffered in memory and the next write retries).
+ * - query() is best-effort (logs and returns null) for history/analytics.
+ * - queryStrict() throws DatabaseUnavailableError: used wherever a missing database
+ *   must stop the action (stored exchange keys, order limits, the daily total).
+ *   Trading therefore needs a working database.
  *
  * Schema is namespaced to this project only (tables prefixed arb_).
  */
@@ -99,7 +109,45 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       CREATE INDEX IF NOT EXISTS arb_fills_order_idx  ON arb_fills (order_id);
       CREATE INDEX IF NOT EXISTS arb_fills_time_idx  ON arb_fills (filled_at DESC);
       CREATE INDEX IF NOT EXISTS arb_orders_time_idx  ON arb_orders (created_at DESC);
+
+      ALTER TABLE arb_orders ADD COLUMN IF NOT EXISTS notional_usd NUMERIC;
+
+      CREATE TABLE IF NOT EXISTS arb_credentials (
+        exchange        TEXT PRIMARY KEY,
+        api_key_enc     BYTEA NOT NULL,
+        api_secret_enc  BYTEA NOT NULL,
+        key_hint        TEXT  NOT NULL,
+        master_key_id   TEXT  NOT NULL,
+        permissions     JSONB NOT NULL,
+        verified_at     TIMESTAMPTZ NOT NULL,
+        updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      CREATE TABLE IF NOT EXISTS arb_settings (
+        key        TEXT PRIMARY KEY,
+        value      JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      CREATE TABLE IF NOT EXISTS arb_audit_log (
+        id      BIGSERIAL PRIMARY KEY,
+        at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        ip      TEXT,
+        action  TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        detail  JSONB
+      );
+      CREATE INDEX IF NOT EXISTS arb_audit_log_action_idx ON arb_audit_log (action, id DESC);
     `);
+    }
+
+    /** Like query(), but throws instead of swallowing: use where a missing DB must stop the action. */
+    async queryStrict(
+        text: string,
+        params: unknown[] = [],
+    ): Promise<import('pg').QueryResult> {
+        if (!this.pool || !this.ready) throw new DatabaseUnavailableError();
+        return this.pool.query(text, params as never[]);
     }
 
     /** Run a query if the DB is available; silently no-op otherwise. */
@@ -142,15 +190,18 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         requestedSize?: number;
         filledSize?: number;
         avgFillPrice?: number;
+        /** USD value of the order, used by the daily limit. */
+        notionalUsd?: number;
     }): Promise<void> {
         await this.query(
             `INSERT INTO arb_orders
-         (id, exchange, symbol, side, type, size, price, status, requested_size, filled_size, avg_fill_price)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         (id, exchange, symbol, side, type, size, price, status, requested_size, filled_size, avg_fill_price, notional_usd)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        ON CONFLICT (id) DO UPDATE SET
          status = EXCLUDED.status,
          filled_size = EXCLUDED.filled_size,
          avg_fill_price = EXCLUDED.avg_fill_price,
+         notional_usd = COALESCE(EXCLUDED.notional_usd, arb_orders.notional_usd),
          updated_at = now()`,
             [
                 order.id,
@@ -164,6 +215,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 order.requestedSize ?? order.size,
                 order.filledSize ?? 0,
                 order.avgFillPrice ?? null,
+                order.notionalUsd ?? null,
             ],
         );
     }
@@ -249,5 +301,37 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             [limit],
         );
         return res?.rows ?? [];
+    }
+
+    /** Total notional accepted since `since` (failed orders excluded). Throws when the DB is down. */
+    async dailyNotionalSince(since: Date): Promise<number> {
+        const res = await this.queryStrict(
+            `SELECT COALESCE(SUM(notional_usd), 0) AS total
+         FROM arb_orders WHERE created_at >= $1 AND status <> 'failed'`,
+            [since],
+        );
+        return Number(res.rows[0]?.total ?? 0);
+    }
+
+    /** Honest order counts straight from the ledger. */
+    async orderStatusCounts(): Promise<{
+        placed: number; filled: number; cancelled: number; failed: number; firstAt: string | null;
+    }> {
+        const res = await this.query(
+            `SELECT COUNT(*) FILTER (WHERE status <> 'failed')::int AS placed,
+              COUNT(*) FILTER (WHERE status = 'filled')::int AS filled,
+              COUNT(*) FILTER (WHERE status = 'cancelled')::int AS cancelled,
+              COUNT(*) FILTER (WHERE status = 'failed')::int AS failed,
+              MIN(created_at) AS first_at
+       FROM arb_orders`,
+        );
+        const r = res?.rows[0];
+        return {
+            placed: Number(r?.placed ?? 0),
+            filled: Number(r?.filled ?? 0),
+            cancelled: Number(r?.cancelled ?? 0),
+            failed: Number(r?.failed ?? 0),
+            firstAt: r?.first_at ? new Date(r.first_at).toISOString() : null,
+        };
     }
 }

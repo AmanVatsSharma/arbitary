@@ -3,6 +3,9 @@ import type { ExchangeType, SessionStats, ExchangeReport, RouteReport } from '@a
 import { PnLCalculatorService, DailyPnlSummary } from '../pnl-calculator/pnl-calculator.service';
 import { TradeExecutorService } from '../trade-executor/trade-executor.service';
 import { ArbitrageEngine } from '../arbitrage/arbitrage.engine';
+import { DatabaseService } from '../database/database.service';
+import { dailyWindowStart } from '../execution/daily-window';
+import { buildSessionStats } from './session-stats';
 
 export interface TradeReport {
   totalTrades: number;
@@ -46,6 +49,7 @@ export class ReportingService {
     private readonly pnl: PnLCalculatorService,
     private readonly tradeExecutor: TradeExecutorService,
     private readonly arbEngine: ArbitrageEngine,
+    private readonly db: DatabaseService,
   ) {}
 
   async generateTradeReport(): Promise<TradeReport> {
@@ -86,22 +90,9 @@ export class ReportingService {
     };
   }
 
-  getSessionStats(): SessionStats {
-    const history = this.pnl.getHistory();
-    const totalPnl = history.reduce((s, e) => s + e.netPnl, 0);
-    const wins = history.filter(e => e.profitable).length;
-
-    return {
-      startedAt: history.length > 0 ? history[0].timestamp : new Date().toISOString(),
-      ordersPlaced: history.length,
-      ordersFilled: history.filter(e => e.profitable).length,
-      ordersCancelled: 0,
-      ordersFailed: 0,
-      openPositions: 0,
-      pnl: totalPnl,
-      dailyPnl: totalPnl,
-      startingBalance: 100_000,
-    };
+  async getSessionStats(): Promise<SessionStats> {
+    const counts = await this.db.orderStatusCounts();
+    return buildSessionStats(counts, this.pnl.getHistory(), dailyWindowStart(new Date()));
   }
 
   generateSpreadReport(
@@ -154,10 +145,10 @@ export class ReportingService {
     };
   }
 
-  getExportData() {
+  async getExportData() {
     return {
       trades: this.pnl.getHistory(),
-      summary: this.getSessionStats(),
+      summary: await this.getSessionStats(),
       generatedAt: new Date().toISOString(),
     };
   }

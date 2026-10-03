@@ -42,6 +42,8 @@ export interface Order {
   reason?: string;
   /** Route this order was intended to execute on (buyExchange>sellExchange). */
   route?: string;
+  /** Exact Binance spot symbol this order trades (e.g. BTCUSDT). */
+  symbol?: string;
 }
 
 export interface Fill {
@@ -91,6 +93,8 @@ export interface Balance {
   free: number;
   locked: number;
   total: number;
+  /** Value of `total` in USD from a real USDT market price; null when the asset has no such market. */
+  valueUsd?: number | null;
 }
 
 export interface ExchangeBalance {
@@ -99,6 +103,8 @@ export interface ExchangeBalance {
   /** Estimated total value in quote currency (baseAsset). */
   estimatedValue: number;
   updatedAt: string;
+  /** Assets held but not valued because no USDT market price exists. Never guessed. */
+  unvaluedAssets?: string[];
 }
 
 export interface PortfolioSummary {
@@ -154,7 +160,10 @@ export interface RiskCheckResult {
 }
 
 export interface PlaceOrderRequest {
-  exchange: ExchangeType;
+  /** Optional; when present it must be `binance` (the only execution venue). */
+  exchange?: ExchangeType;
+  /** Exact Binance spot symbol, e.g. BTCUSDT. Required; validated against the allowlist. */
+  symbol: string;
   side: OrderSide;
   size: number;
   price?: number;
@@ -231,21 +240,18 @@ export interface ExchangeReport {
 }
 
 export interface SessionStats {
-  startedAt: string;
-  /** Number of orders placed. */
+  /** When the first order was recorded, or null if none yet. */
+  startedAt: string | null;
+  /** Orders that reached the exchange (definitive rejections excluded). */
   ordersPlaced: number;
-  /** Number of orders filled. */
+  /** Orders recorded as filled. */
   ordersFilled: number;
-  /** Number of orders cancelled. */
+  /** Orders recorded as cancelled. */
   ordersCancelled: number;
-  /** Number of orders that failed. */
+  /** Orders Binance definitively rejected. */
   ordersFailed: number;
-  /** Current open positions count. */
-  openPositions: number;
-  /** Session P&L. */
+  /** Realised P&L across recorded trades. */
   pnl: number;
-  /** Daily P&L (resets at UTC midnight). */
+  /** Realised P&L since the start of the current day window (see dailyWindowStart). */
   dailyPnl: number;
-  /** Starting balance at session start. */
-  startingBalance: number;
 }

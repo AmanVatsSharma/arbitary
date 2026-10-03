@@ -1,12 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PnLCalculatorService } from './pnl-calculator.service';
+import { DatabaseService } from '../database/database.service';
 
 describe('PnLCalculatorService', () => {
   let service: PnLCalculatorService;
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({
-      providers: [PnLCalculatorService],
+      providers: [
+        PnLCalculatorService,
+        // Spec-only stand-in: persistence needs Postgres; these tests are about the maths.
+        {
+          provide: DatabaseService,
+          useValue: { isReady: false, savePnlReport: jest.fn(), loadPnlReports: jest.fn() },
+        },
+      ],
     }).compile();
 
     service = module.get(PnLCalculatorService);

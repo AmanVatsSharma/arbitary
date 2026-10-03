@@ -1,24 +1,29 @@
-import { Controller, Get, Post, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Req } from '@nestjs/common';
 import type { PlaceOrderRequest, Order, TradeReport, SessionStats } from '@arb-monitor/shared-types';
+import { DatabaseService } from '../database/database.service';
+import { dailyWindowStart } from '../execution/daily-window';
 import { ExecutionService } from '../execution/execution.service';
 import { PnLCalculatorService } from '../pnl-calculator/pnl-calculator.service';
+import { buildSessionStats } from '../reporting/session-stats';
+import { clientIp, RequestLike } from '../settings/client-ip';
 
 @Controller('trades')
 export class TradesController {
   constructor(
     private readonly execution: ExecutionService,
     private readonly pnl: PnLCalculatorService,
+    private readonly db: DatabaseService,
   ) {}
 
   @Post('place')
-  async placeOrder(@Body() req: PlaceOrderRequest): Promise<Order> {
-    const { order } = await this.execution.placeOrder(req);
+  async placeOrder(@Body() req: PlaceOrderRequest, @Req() http: RequestLike): Promise<Order> {
+    const { order } = await this.execution.placeOrder(req, { ip: clientIp(http) });
     return order;
   }
 
   @Post('cancel/:orderId')
-  async cancelOrder(@Param('orderId') orderId: string): Promise<Order | null> {
-    return this.execution.cancelOrder(orderId);
+  async cancelOrder(@Param('orderId') orderId: string, @Req() http: RequestLike): Promise<Order | null> {
+    return this.execution.cancelOrder(orderId, { ip: clientIp(http) });
   }
 
   @Get('orders')
@@ -58,20 +63,8 @@ export class TradesController {
   }
 
   @Get('stats')
-  getStats(): SessionStats {
-    const history = this.pnl.getHistory();
-    const totalPnl = history.reduce((s, e) => s + e.netPnl, 0);
-    const fills = this.execution.getAllFills();
-    return {
-      startedAt: history.length > 0 ? history[0].timestamp : new Date().toISOString(),
-      ordersPlaced: fills.length,
-      ordersFilled: history.length,
-      ordersCancelled: 0,
-      ordersFailed: 0,
-      openPositions: 0,
-      pnl: totalPnl,
-      dailyPnl: totalPnl,
-      startingBalance: 100_000,
-    };
+  async getStats(): Promise<SessionStats> {
+    const counts = await this.db.orderStatusCounts();
+    return buildSessionStats(counts, this.pnl.getHistory(), dailyWindowStart(new Date()));
   }
 }

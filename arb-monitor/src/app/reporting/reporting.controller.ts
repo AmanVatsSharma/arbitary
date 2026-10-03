@@ -17,7 +17,7 @@ export class ReportsController {
   }
 
   @Get('stats')
-  getStats(): SessionStats {
+  getStats(): Promise<SessionStats> {
     return this.reporting.getSessionStats();
   }
 
@@ -27,10 +27,10 @@ export class ReportsController {
   }
 
   @Get('export')
-  export() {
+  async export() {
     return {
       format: 'json',
-      data: this.reporting.getExportData(),
+      data: await this.reporting.getExportData(),
       filename: `report-${new Date().toISOString().slice(0, 10)}.json`,
     };
   }

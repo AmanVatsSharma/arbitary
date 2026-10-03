@@ -26,8 +26,8 @@ export class ReportsController {
   }
 
   @Get('export')
-  exportReport(@Query('format') format: string = 'json') {
-    const data = this.reporting.getExportData();
+  async exportReport(@Query('format') format: string = 'json') {
+    const data = await this.reporting.getExportData();
     if (format === 'csv') {
       const rows = data.trades
         .map((t) => `${t.timestamp},${t.tradeId},${t.netPnl.toFixed(4)}`)

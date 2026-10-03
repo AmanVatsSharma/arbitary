@@ -1,4 +1,6 @@
-import { Controller, Get, Param, Body, Post, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Body, Post, Query, Req } from '@nestjs/common';
+import type { PlaceOrderRequest } from '@arb-monitor/shared-types';
+import { clientIp, RequestLike } from '../settings/client-ip';
 import { ExecutionService } from './execution.service';
 
 @Controller('execution')
@@ -30,21 +32,21 @@ export class ExecutionController {
     return order;
   }
 
+  /** Whether Binance credentials are connected (never exposes them). */
   @Get('config')
-  @Get('config/status')
   status() {
     return { configured: this.executionService.isLiveConfigured() };
   }
 
   @Post('place')
-  async placeOrder(@Body() body: { exchange: string; side: 'buy' | 'sell'; size: number; price?: number; type?: 'market' | 'limit' }) {
-    const result = await this.executionService.placeOrder(body);
+  async placeOrder(@Body() body: PlaceOrderRequest, @Req() req: RequestLike) {
+    const result = await this.executionService.placeOrder(body, { ip: clientIp(req) });
     return { order: result.order, fill: result.fill ?? null };
   }
 
   @Post('cancel/:id')
-  async cancelOrder(@Param('id') id: string) {
-    const result = await this.executionService.cancelOrder(id);
+  async cancelOrder(@Param('id') id: string, @Req() req: RequestLike) {
+    const result = await this.executionService.cancelOrder(id, { ip: clientIp(req) });
     return { order: result ?? { id, status: 'not_found' } };
   }
 }

@@ -1,23 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { ExecutionResult, ExecutionStrategy, Order, OrderSide, ExchangeType } from '@arb-monitor/shared-types';
+import { BINANCE_BASE_URL } from './binance-constants';
+import { buildSignedQuery } from './binance-signing';
 import { WsEventsGateway } from './ws-events.gateway';
 
 /**
- * Live order execution via Binance Spot REST API (HMAC-SHA256 signed).
+ * Live order execution via Binance Spot REST API (HMAC-SHA256 signed), mainnet only.
  *
- * Configure with real credentials at runtime:
- *   POST /api/execution/config  { "apiKey": "...", "apiSecret": "..." }
- *
- * Or set env vars before startup:
- *   BINANCE_API_KEY, BINANCE_API_SECRET, BINANCE_BASE_URL
- *
- * Testnet: set BINANCE_BASE_URL=https://testnet.binance.vision
- *   (testnet keys must come from https://testnet.binance.vision)
+ * Credentials are stored encrypted in Postgres and loaded by CredentialsService
+ * (Settings → Binance connection); there is no environment variable, testnet, or
+ * base-URL override. Every order must carry an explicit, validated symbol.
  */
 @Injectable()
 export class BinanceExecutionStrategy implements ExecutionStrategy {
   private readonly logger = new Logger(BinanceExecutionStrategy.name);
-  private readonly baseUrl: string;
+  private readonly baseUrl = BINANCE_BASE_URL;
   private apiKey = '';
   private apiSecret = '';
   private configured = false;
@@ -25,12 +22,9 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
    *  requests for 60s so we don't hammer the exchange with bad credentials. */
   private authBlockedUntil = 0;
 
-  constructor(private readonly ws: WsEventsGateway) {
-    const raw = process.env.BINANCE_BASE_URL?.trim();
-    this.baseUrl = raw && raw.length > 0 ? raw.replace(/\/+$/, '') : 'https://api.binance.com';
-  }
+  constructor(private readonly ws: WsEventsGateway) {}
 
-  /** Call this once at startup or via the config endpoint to supply credentials. */
+  /** Supply credentials (loaded from the encrypted store at boot, or just connected in Settings). */
   configure(key: string, secret: string): void {
     this.apiKey = key.trim();
     this.apiSecret = secret.trim();
@@ -41,6 +35,15 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
         ? `Binance live strategy configured (baseUrl=${this.baseUrl})`
         : 'Binance strategy: missing key or secret — will fail on execute',
     );
+  }
+
+  /** Forget the credentials (Settings → Disconnect). */
+  disconnect(): void {
+    this.apiKey = '';
+    this.apiSecret = '';
+    this.configured = false;
+    this.authBlockedUntil = 0;
+    this.logger.log('Binance credentials cleared');
   }
 
   get isConfigured(): boolean {
@@ -68,7 +71,7 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
       );
     }
 
-    const binanceSymbol = this.normaliseSymbol(order.exchange, order.route);
+    const binanceSymbol = this.requireSymbol(order);
     const side = order.side === 'buy' ? 'BUY' : 'SELL';
     const type = order.type === 'market' ? 'MARKET' : 'LIMIT';
     const qty = this.roundQty(order.size);
@@ -93,11 +96,17 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
 
     const binanceStatus = typeof data.status === 'string' ? data.status : 'FILLED';
     const filledQty = typeof data.executedQty === 'string' ? parseFloat(data.executedQty) : 0;
-    const avgFillPrice = typeof data.price === 'string' ? parseFloat(data.price) : undefined;
+    const cumulativeQuote = typeof data.cummulativeQuoteQty === 'string' ? parseFloat(data.cummulativeQuoteQty) : 0;
+    const quotedPrice = typeof data.price === 'string' ? parseFloat(data.price) : 0;
+    // Market orders report price "0"; the real average is quote spent / base filled.
+    const avgFillPrice =
+      filledQty > 0 && cumulativeQuote > 0 ? cumulativeQuote / filledQty : quotedPrice > 0 ? quotedPrice : undefined;
     const orderId = typeof data.orderId === 'number' ? String(data.orderId) : typeof data.orderId === 'string' ? data.orderId : order.id;
 
     const updated: Order = {
       ...order,
+      symbol: binanceSymbol,
+      route: binanceSymbol,
       status: this.mapStatus(binanceStatus),
       filledSize: filledQty,
       avgFillPrice,
@@ -172,6 +181,7 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         route: symbol,
+        symbol,
       };
       this.ws.broadcastOrder(cancelled);
       return cancelled;
@@ -267,16 +277,17 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
   private ensureConfigured(): void {
     if (!this.configured) {
       throw new Error(
-        'BinanceExecutionStrategy not configured — call configure(apiKey, apiSecret) or POST /api/execution/config first.',
+        'Binance is not connected — connect your API keys in Settings.',
       );
     }
   }
 
-  private normaliseSymbol(_exchange: string, route?: string): string {
-    if (route && /^[A-Z]{2,}/.test(route.replace(/[^A-Z]/g, ''))) {
-      return route.replace(/[^A-Z]/g, '').slice(0, 20);
+  private requireSymbol(order: Order): string {
+    const symbol = order.symbol;
+    if (!symbol || !/^[A-Z0-9]{5,20}$/.test(symbol)) {
+      throw new Error(`Order has no valid symbol ("${symbol ?? ''}"); refusing to send it to Binance.`);
     }
-    return this.defaultSymbol;
+    return symbol;
   }
 
   /** Binance spot requires 8 decimal places max, trailing zeros stripped. */
@@ -329,6 +340,7 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
       updatedAt: new Date(updateTime).toISOString(),
       fills: [],
       route: typeof o.symbol === 'string' ? o.symbol : '',
+      symbol: typeof o.symbol === 'string' ? o.symbol : undefined,
     };
   }
 
@@ -344,21 +356,12 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
     // Circuit breaker: skip signed calls entirely while auth is known-bad.
     if (Date.now() < this.authBlockedUntil) {
       throw new Error(
-        'Binance auth circuit open — credentials were rejected. Reconfigure via POST /api/execution/config.',
+        'Binance auth circuit open — credentials were rejected. Reconnect your API keys in Settings.',
       );
     }
 
-    // Binance requires timestamp + recvWindow on every signed endpoint.
-    // Inject them here so every call site is always compliant.
-    const fullParams: Record<string, string> = {
-      recvWindow: '5000',
-      ...params,
-      timestamp: String(Date.now()),
-    };
-    const query = new URLSearchParams(fullParams).toString();
-
-    const signature = this.hmac(query);
-    const target = `${path}?${query}&signature=${signature}`;
+    // buildSignedQuery injects recvWindow + timestamp and appends the HMAC signature.
+    const target = `${path}?${buildSignedQuery(this.apiSecret, params)}`;
 
     const res = await fetch(this.baseUrl + target, {
       method,
@@ -370,7 +373,7 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
       if (res.status === 401 || body.includes('"code":-2015')) {
         this.authBlockedUntil = Date.now() + 60_000;
         this.logger.error(
-          'Binance rejected credentials (HTTP 401 / -2015). Pausing signed requests for 60s — set valid keys via POST /api/execution/config.',
+          'Binance rejected credentials (HTTP 401 / -2015). Pausing signed requests for 60s — reconnect your API keys in Settings.',
         );
       }
       throw new Error(`Binance ${method} ${path} → HTTP ${res.status}: ${body.slice(0, 300)}`);
@@ -385,10 +388,5 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
       Accept: 'application/json',
       'Content-Type': 'application/x-www-form-urlencoded',
     };
-  }
-
-  private hmac(queryString: string): string {
-    const { createHmac } = require('node:crypto');
-    return createHmac('sha256', this.apiSecret).update(queryString).digest('hex');
   }
 }

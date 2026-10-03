@@ -1,16 +1,59 @@
 import { Injectable } from '@nestjs/common';
 import type { Balance, ExchangeBalance, PortfolioSummary, Position } from '@arb-monitor/shared-types';
+import { ExecutionService } from '../execution/execution.service';
+import { PriceService, PriceSnapshot } from './price.service';
 
+/** Portfolio computed from the live Binance account and real prices. No constants, no guesses. */
 @Injectable()
 export class PortfolioService {
-  private readonly balances = new Map<string, ExchangeBalance>();
   private readonly positions = new Map<string, Position>();
-  private sessionStartBalance: number = 100_000;
-  private peakValue: number = 100_000;
+  private latest: ExchangeBalance | null = null;
+  private sessionStartValue: number | null = null;
+  private peakValue = 0;
 
-  getBalances(exchange?: string): ExchangeBalance[] {
-    const list = Array.from(this.balances.values());
-    return exchange ? list.filter((b) => b.exchange === exchange) : list;
+  constructor(
+    private readonly execution: ExecutionService,
+    private readonly prices: PriceService,
+  ) {}
+
+  /** Re-reads balances from Binance and values them. Leaves the portfolio empty when not connected. */
+  async refresh(): Promise<void> {
+    if (!this.execution.isLiveConfigured()) {
+      this.latest = null;
+      return;
+    }
+    const raw = await this.execution.getAccountBalance();
+    let snapshot: PriceSnapshot;
+    try {
+      snapshot = await this.prices.snapshot();
+    } catch {
+      snapshot = { usdPrice: (asset) => (asset === 'USDT' ? 1 : null) };
+    }
+
+    const balances: Record<string, Balance> = {};
+    const unvaluedAssets: string[] = [];
+    let total = 0;
+    for (const b of raw) {
+      const amount = b.free + b.locked;
+      const usd = snapshot.usdPrice(b.asset);
+      const valueUsd = usd === null ? null : amount * usd;
+      balances[b.asset] = { asset: b.asset, free: b.free, locked: b.locked, total: amount, valueUsd };
+      if (valueUsd === null) unvaluedAssets.push(b.asset);
+      else total += valueUsd;
+    }
+    this.latest = {
+      exchange: 'binance',
+      balances,
+      estimatedValue: total,
+      updatedAt: new Date().toISOString(),
+      unvaluedAssets,
+    };
+    if (this.sessionStartValue === null) this.sessionStartValue = total;
+    this.peakValue = Math.max(this.peakValue, total);
+  }
+
+  getBalances(): ExchangeBalance[] {
+    return this.latest ? [this.latest] : [];
   }
 
   getPositions(exchange?: string): Position[] {
@@ -18,32 +61,13 @@ export class PortfolioService {
     return exchange ? list.filter((p) => p.exchange === exchange) : list;
   }
 
-  getPositionCount(): number {
-    return this.positions.size;
-  }
-
-  getOpenPositionCount(): number {
-    return this.getPositions().length;
-  }
-
-  async getDailyLossPct(): Promise<number> {
-    const summary = this.getSummary();
-    const loss = this.sessionStartBalance - summary.totalValue;
-    return (loss / this.sessionStartBalance) * 100;
-  }
-
-  getSummary(): PortfolioSummary {
+  async getSummary(): Promise<PortfolioSummary> {
+    await this.refresh();
     const balances = this.getBalances();
     const totalValue = balances.reduce((s, b) => s + b.estimatedValue, 0);
     const positions = this.getPositions();
     const totalUnrealized = positions.reduce((s, p) => s + p.unrealizedPnl, 0);
-
-    if (totalValue > this.peakValue) {
-      this.peakValue = totalValue;
-    }
-
     const totalRealized = positions.reduce((s, p) => s + p.realizedPnl, 0);
-
     return {
       totalValue,
       totalUnrealizedPnl: totalUnrealized,
@@ -54,36 +78,5 @@ export class PortfolioService {
       drawdownFromPeak: totalValue - this.peakValue,
       updatedAt: new Date().toISOString(),
     };
-  }
-
-  updateBalances(exchange: string, balances: Record<string, Balance>): void {
-    const existing = this.balances.get(exchange);
-    const estimatedValue = Object.values(balances).reduce(
-      (s, b) => s + b.total * this.guessPrice(b.asset),
-      0,
-    );
-    this.balances.set(exchange, {
-      exchange: exchange as any,
-      balances,
-      estimatedValue,
-      updatedAt: new Date().toISOString(),
-    });
-  }
-
-  upsertPosition(position: Position): void {
-    this.positions.set(position.id, position);
-  }
-
-  closePosition(id: string): Position | undefined {
-    const pos = this.positions.get(id);
-    if (pos) {
-      this.positions.delete(id);
-    }
-    return pos;
-  }
-
-  private guessPrice(asset: string): number {
-    const prices: Record<string, number> = { BTC: 105_000, ETH: 2_600, SOL: 200, USD: 1, USDT: 1 };
-    return prices[asset] ?? 1;
   }
 }

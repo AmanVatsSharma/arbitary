@@ -11,6 +11,7 @@ import { StreamModule } from './stream/stream.module';
 import { BinanceModule } from './binance/binance.module';
 import { TradesModule } from './trades/trades.module';
 import { PortfolioModule } from './portfolio/portfolio.module';
+import { SettingsModule } from './settings/settings.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { PortfolioModule } from './portfolio/portfolio.module';
     BinanceModule,
     TradesModule,
     PortfolioModule,
+    SettingsModule,
   ],
 })
 export class AppModule { }
