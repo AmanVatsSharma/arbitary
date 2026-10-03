@@ -1,0 +1,28 @@
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+
+# dependencies / build output
+node_modules/
+dist/
+dist-temp/
+.next/
+
+# secrets and local state: never commit
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.claude/worktrees/
+
+# agent session data and scratch (large, private)
+.playwright-mcp/
+.remember/
+
+# generated artifacts
+*.tar.gz
+*.tgz
+/dashboard-main.png
