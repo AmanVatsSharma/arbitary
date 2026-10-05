@@ -1,27 +1,35 @@
 import { Module } from '@nestjs/common';
 import { MarketStreamModule } from '../market/market-stream.module';
+import { MicrostructureModule } from '../microstructure/microstructure.module';
 import { SettingsCoreModule } from '../settings/settings-core.module';
 import { BinanceExecutionStrategy } from './binance-execution.strategy';
 import { ExecutionController } from './execution.controller';
 import { ExecutionService } from './execution.service';
-import { ExecutionStrategy } from './execution.strategy';
 import { GuardrailService } from './guardrail.service';
+import { parseEnabledVenues } from './venues/enabled-venues';
+import { VenueRegistry } from './venues/venue-registry';
 import { WsEventsGateway } from './ws-events.gateway';
 
 /**
  * Credentials come from the database (SettingsModule/CredentialsService), never from
  * environment variables. Module graph: Settings → Execution → SettingsCore (no cycle).
+ * ENABLED_VENUES (default "binance") decides which exchanges may place orders at all.
  */
 @Module({
-  imports: [SettingsCoreModule, MarketStreamModule],
+  imports: [SettingsCoreModule, MarketStreamModule, MicrostructureModule],
   controllers: [ExecutionController],
   providers: [
     ExecutionService,
     WsEventsGateway,
     BinanceExecutionStrategy,
     GuardrailService,
-    { provide: ExecutionStrategy, useExisting: BinanceExecutionStrategy },
+    {
+      provide: VenueRegistry,
+      useFactory: (binance: BinanceExecutionStrategy) =>
+        new VenueRegistry([binance], parseEnabledVenues(process.env.ENABLED_VENUES)),
+      inject: [BinanceExecutionStrategy],
+    },
   ],
-  exports: [ExecutionService, WsEventsGateway, BinanceExecutionStrategy],
+  exports: [ExecutionService, WsEventsGateway, BinanceExecutionStrategy, VenueRegistry],
 })
 export class ExecutionModule {}
