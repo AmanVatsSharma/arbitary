@@ -23,6 +23,21 @@ export function fmtGapMs(ms: number | null | undefined): string {
   return ms < 1 ? '<1 ms' : `${Math.round(ms)} ms`;
 }
 
+/**
+ * "Quote age on arrival" is our receive time minus the exchange's own timestamp. It can never be
+ * negative in reality, so a negative value means this computer's clock is behind the exchange's and
+ * the figure says nothing about the feed. Lead-lag itself is unaffected (one local clock for all venues).
+ */
+export function fmtQuoteAge(ms: number | null | undefined): { text: string; note?: string } {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return { text: 'n/a' };
+  if (ms >= 0) return { text: `${ms} ms` };
+  const behind = Math.max(10, Math.round(Math.abs(ms) / 10) * 10);
+  return {
+    text: 'Clock differs',
+    note: `This computer's clock is about ${behind} ms behind the exchange's, so quote age cannot be measured here. The lead-lag results are not affected: every venue is timed on this one clock.`,
+  };
+}
+
 export function windowLabel(sec: number): string {
   if (sec >= 60 && sec % 60 === 0) return `${sec / 60} min`;
   return `${sec} s`;

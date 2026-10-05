@@ -2,7 +2,7 @@
 
 import type { LeadLagOverview, VenueFeedHealth } from '@arb-monitor/shared-types';
 import { exchangeColor, exchangeLabel } from '../../lib/exchange-meta';
-import { fmtGapMs } from '../../lib/leadlag-format';
+import { fmtGapMs, fmtQuoteAge } from '../../lib/leadlag-format';
 import { Panel, StatusDot, type Tone } from '../ui';
 import table from '../ui/table.module.css';
 import styles from './matrix.module.css';
@@ -68,7 +68,9 @@ export function FeedHealth({ overview }: { overview: LeadLagOverview }) {
                   {fmtGapMs(f.medianGapMs)} / {fmtGapMs(f.p95GapMs)}
                 </td>
                 <td className={table.n}>{fmtGapMs(f.resolutionMs)}</td>
-                <td className={table.n}>{f.exchangeStampLagMs === null ? 'n/a' : `${f.exchangeStampLagMs} ms`}</td>
+                <td className={table.n} title={fmtQuoteAge(f.exchangeStampLagMs).note}>
+                  {fmtQuoteAge(f.exchangeStampLagMs).text}
+                </td>
                 <td className={table.n}>{f.spreadBps === null ? '-' : `${f.spreadBps.toFixed(3)} bps`}</td>
                 <td className={table.n}>{f.reconnects}</td>
               </tr>

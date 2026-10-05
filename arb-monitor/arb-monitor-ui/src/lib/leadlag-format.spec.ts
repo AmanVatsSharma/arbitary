@@ -1,5 +1,5 @@
 import type { PairLeadLag } from '@arb-monitor/shared-types';
-import { binAllowed, confidenceLabel, fmtBps, fmtGapMs, fmtLagMs, lagMatrix, pairSentence, windowLabel } from './leadlag-format';
+import { binAllowed, confidenceLabel, fmtBps, fmtGapMs, fmtLagMs, fmtQuoteAge, lagMatrix, pairSentence, windowLabel } from './leadlag-format';
 
 const pair = (over: Partial<PairLeadLag> = {}): PairLeadLag => ({
   a: 'binance',
@@ -99,3 +99,20 @@ describe('binAllowed', () => {
   });
 });
 
+describe('quote age on arrival', () => {
+  it('shows a plausible age in milliseconds', () => {
+    expect(fmtQuoteAge(42)).toEqual({ text: '42 ms' });
+    expect(fmtQuoteAge(0)).toEqual({ text: '0 ms' });
+  });
+
+  it('says n/a when the feed carries no timestamp', () => {
+    expect(fmtQuoteAge(null)).toEqual({ text: 'n/a' });
+  });
+
+  it('never shows an impossible negative age: it means the clocks differ', () => {
+    const r = fmtQuoteAge(-1201);
+    expect(r.text).toBe('Clock differs');
+    expect(r.note).toContain('about 1200 ms behind');
+    expect(r.note).toContain('not affected');
+  });
+});

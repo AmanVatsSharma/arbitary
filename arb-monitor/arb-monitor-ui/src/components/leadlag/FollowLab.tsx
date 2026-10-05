@@ -214,41 +214,47 @@ export function FollowLab({
             )}
           </p>
 
-          <div className={styles.charts}>
-            <div>
-              <div className={styles.chartTitle}>Edge by holding time</div>
-              <p className={styles.chartCaption}>
-                Average gross result if the position is closed after this long. It appears once the follower has caught up and fades as the move is absorbed, which shows how long the head start lasts.
-              </p>
-              <LineChart
-                xs={s.decay.map((_, i) => i)}
-                xCategories={decayLabels}
-                series={[{ key: 'edge', label: 'Gross edge', color: 'var(--accent)', values: s.decay.map((d) => d.meanGrossBps) }]}
-                height={220}
-                endLabels={false}
-                dots
-                includeZero
-                yTickFormat={(x) => x.toFixed(1)}
-                valueFormat={fmtBps}
-                tooltipTitle={(_, i) => `Held ${decayLabels[i]} (${s.decay[i]?.n ?? 0} trades)`}
-                ariaLabel="Average gross edge by holding time"
-                stale={stale}
-              />
+          {s.stats.traded > 0 ? (
+            <div className={styles.charts}>
+              <div>
+                <div className={styles.chartTitle}>Edge by holding time</div>
+                <p className={styles.chartCaption}>
+                  Average gross result if the position is closed after this long. It appears once the follower has caught up and fades as the move is absorbed, which shows how long the head start lasts.
+                </p>
+                <LineChart
+                  xs={s.decay.map((_, i) => i)}
+                  xCategories={decayLabels}
+                  series={[{ key: 'edge', label: 'Gross edge', color: 'var(--accent)', values: s.decay.map((d) => d.meanGrossBps) }]}
+                  height={220}
+                  endLabels={false}
+                  dots
+                  includeZero
+                  yTickFormat={(x) => x.toFixed(1)}
+                  valueFormat={fmtBps}
+                  tooltipTitle={(_, i) => `Held ${decayLabels[i]} (${s.decay[i]?.n ?? 0} trades)`}
+                  ariaLabel="Average gross edge by holding time"
+                  stale={stale}
+                />
+              </div>
+              <div>
+                <div className={styles.chartTitle}>Result of each simulated trade, after fees</div>
+                <p className={styles.chartCaption}>
+                  How many trades ended at each result, in basis points. Everything left of zero lost money; the fee you set decides how far the whole picture shifts.
+                </p>
+                <BarChart
+                  bars={s.histogram.map((b) => ({ from: b.fromBps, to: b.toBps, count: b.count }))}
+                  height={220}
+                  xFormat={(x) => `${x > 0 ? '+' : ''}${x}`}
+                  tooltip={(b) => `${b.from > 0 ? '+' : ''}${b.from} to ${b.to > 0 ? '+' : ''}${b.to} bps: ${b.count} trade${b.count === 1 ? '' : 's'}`}
+                  ariaLabel={`Distribution of net result per trade. ${s.stats.traded} trades, ${fmtPct(s.stats.winRateNet)} profitable after fees.`}
+                />
+              </div>
             </div>
-            <div>
-              <div className={styles.chartTitle}>Result of each simulated trade, after fees</div>
-              <p className={styles.chartCaption}>
-                How many trades ended at each result, in basis points. Everything left of zero lost money; the fee you set decides how far the whole picture shifts.
-              </p>
-              <BarChart
-                bars={s.histogram.map((b) => ({ from: b.fromBps, to: b.toBps, count: b.count }))}
-                height={220}
-                xFormat={(x) => `${x > 0 ? '+' : ''}${x}`}
-                tooltip={(b) => `${b.from > 0 ? '+' : ''}${b.from} to ${b.to > 0 ? '+' : ''}${b.to} bps: ${b.count} trade${b.count === 1 ? '' : 's'}`}
-                ariaLabel={`Distribution of net result per trade. ${s.stats.traded} trades, ${fmtPct(s.stats.winRateNet)} profitable after fees.`}
-              />
-            </div>
-          </div>
+          ) : (
+            <p className={styles.facts}>
+              Nothing to chart yet: no move in this history could be traded. Lower the move size, use a longer history, or wait for a more active market.
+            </p>
+          )}
 
           <div className={table.wrap}>
             <table className={table.table}>

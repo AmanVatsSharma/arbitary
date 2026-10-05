@@ -71,16 +71,19 @@ export function firstMoverSentence(v: Verdict): string {
 export const COARSE_FEED_MS = 90;
 
 /**
- * Honesty notes for the Simple view: a head start measured on a venue that only reports every ~100 ms
- * (MEXC) or more is only approximate. Only venues named in the answer are mentioned.
+ * Honesty note for the Simple view: a head start measured on a venue that only reports every ~100 ms
+ * (MEXC) or more is only approximate. Only venues named in the answer are mentioned, in one line.
  */
-export function timingCaveats(v: Verdict, feeds: VenueFeedHealth[]): string[] {
+export function timingCaveat(v: Verdict, feeds: VenueFeedHealth[]): string | null {
   const named = new Set<ExchangeType>([...v.leaders, ...v.followers.map((f) => f.venue)]);
-  return feeds.flatMap((f) =>
-    named.has(f.venue) && f.resolutionMs !== null && f.resolutionMs >= COARSE_FEED_MS
-      ? [`${exchangeLabel(f.venue)} sends prices about every ${roundTo10(f.resolutionMs)} ms, so its timing is only approximate.`]
-      : [],
-  );
+  const coarse = feeds.filter((f) => named.has(f.venue) && f.resolutionMs !== null && f.resolutionMs >= COARSE_FEED_MS);
+  if (coarse.length === 0) return null;
+  if (coarse.length === 1) {
+    const f = coarse[0];
+    return `${exchangeLabel(f.venue)} sends prices about every ${roundTo10(f.resolutionMs as number)} ms, so its timing is only approximate.`;
+  }
+  const parts = coarse.map((f) => `${exchangeLabel(f.venue)} (about every ${roundTo10(f.resolutionMs as number)} ms)`);
+  return `${joinNames(parts)} send prices in steps, so their timing is only approximate.`;
 }
 
 export type MoneyKind = 'insufficient' | 'no-gain' | 'loss' | 'even' | 'gain';

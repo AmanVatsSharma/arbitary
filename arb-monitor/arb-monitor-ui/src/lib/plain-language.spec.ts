@@ -8,7 +8,7 @@ import {
   firstMoverSentence,
   moneyAnswer,
   sureLabel,
-  timingCaveats,
+  timingCaveat,
   usdWhole,
 } from './plain-language';
 
@@ -127,22 +127,36 @@ describe('who moves first, in a sentence', () => {
   });
 });
 
-describe('timing caveats for coarse feeds', () => {
-  it('warns when a venue named in the answer reports in coarse steps', () => {
+describe('timing caveat for coarse feeds', () => {
+  it('warns about one coarse venue named in the answer', () => {
     const feeds = [feed('binance', 20), feed('kucoin', 40), feed('mexc', 102)];
     const v = verdict({ followers: [{ venue: 'mexc', lagMs: 93, confidence: 'moderate' }] });
-    expect(timingCaveats(v, feeds)).toEqual(['MEXC sends prices about every 100 ms, so its timing is only approximate.']);
+    expect(timingCaveat(v, feeds)).toBe('MEXC sends prices about every 100 ms, so its timing is only approximate.');
+  });
+
+  it('combines several coarse venues into one line', () => {
+    const feeds = [feed('binance', 20), feed('okx', 140), feed('kucoin', 830), feed('mexc', 100)];
+    const v = verdict({
+      leaders: ['binance', 'okx'],
+      followers: [
+        { venue: 'kucoin', lagMs: 105, confidence: 'moderate' },
+        { venue: 'mexc', lagMs: 162, confidence: 'moderate' },
+      ],
+    });
+    expect(timingCaveat(v, feeds)).toBe(
+      'OKX (about every 140 ms), KuCoin (about every 830 ms) and MEXC (about every 100 ms) send prices in steps, so their timing is only approximate.',
+    );
   });
 
   it('stays quiet for fine feeds and for venues not in the answer', () => {
     const feeds = [feed('binance', 50), feed('okx', 2_041), feed('mexc', null)];
     const v = verdict({ leaders: ['binance'], followers: [{ venue: 'kucoin', lagMs: 40, confidence: 'high' }] });
-    expect(timingCaveats(v, feeds)).toEqual([]);
+    expect(timingCaveat(v, feeds)).toBeNull();
   });
 
   it('names nothing when the answer names no venue', () => {
     const v = verdict({ kind: 'inconclusive', confidence: 'none', leaders: [], leader: null, followers: [] });
-    expect(timingCaveats(v, [feed('mexc', 102)])).toEqual([]);
+    expect(timingCaveat(v, [feed('mexc', 102)])).toBeNull();
   });
 });
 
