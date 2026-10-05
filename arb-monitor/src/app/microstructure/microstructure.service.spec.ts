@@ -172,3 +172,35 @@ describe('MicrostructureController', () => {
     expect(study.params.feeBpsPerSide).toBe(10);
   });
 });
+
+describe('MicrostructureService.referenceQuote', () => {
+  const fresh = (state = 'live', lastMessageAgeMs = 2_000) => {
+    const svc = new MicrostructureService();
+    svc.clock = () => END;
+    // A quiet market stores no new tick, so the quote is old while the feed is alive.
+    svc.ingest({ venue: 'okx', t: END - 600_000, bid: 86_000, ask: 86_001 });
+    (svc as any).feeds.set('okx', { state, lastMessageAt: END - lastMessageAgeMs });
+    return svc;
+  };
+
+  it('returns the latest best bid and ask while the feed is live and recently heard from', () => {
+    expect(fresh().referenceQuote('okx', 10_000)).toEqual({ bid: 86_000, ask: 86_001 });
+  });
+
+  it('refuses when the feed has been silent for longer than the limit', () => {
+    expect(fresh('live', 20_000).referenceQuote('okx', 10_000)).toBeNull();
+  });
+
+  it('refuses when the feed is not live', () => {
+    expect(fresh('stale').referenceQuote('okx', 10_000)).toBeNull();
+    expect(fresh('reconnecting').referenceQuote('okx', 10_000)).toBeNull();
+  });
+
+  it('refuses for a venue with no feed or no quote yet', () => {
+    const svc = new MicrostructureService();
+    svc.clock = () => END;
+    expect(svc.referenceQuote('mexc', 10_000)).toBeNull();
+    (svc as any).feeds.set('mexc', { state: 'live', lastMessageAt: END - 1_000 });
+    expect(svc.referenceQuote('mexc', 10_000)).toBeNull();
+  });
+});

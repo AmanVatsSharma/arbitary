@@ -88,6 +88,19 @@ export class MicrostructureService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * The best bid/ask of a venue for the order guardrail: the latest stored quote, but only while that
+   * venue's feed is live and has delivered a message within `maxAgeMs`. The age is that of the last
+   * MESSAGE, not the last stored tick: a quiet market stores no new tick, and its quote is still current.
+   */
+  referenceQuote(venue: ExchangeType, maxAgeMs: number): { bid: number; ask: number } | null {
+    const feed = this.feeds.get(venue);
+    const latest = this.store.latest(venue);
+    if (!feed || !latest || feed.state !== 'live' || feed.lastMessageAt === null) return null;
+    if (this.clock() - feed.lastMessageAt > maxAgeMs) return null;
+    return { bid: latest.bid, ask: latest.ask };
+  }
+
   /** Uncached computations allowed per second across all endpoints (the site is open and the server is shared). */
   private static readonly BUDGET_PER_SEC = 8;
   private tokens = MicrostructureService.BUDGET_PER_SEC;

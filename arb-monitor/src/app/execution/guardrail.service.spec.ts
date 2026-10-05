@@ -5,11 +5,15 @@ const ticker = (over: Record<string, unknown> = {}) => ({
   symbol: 'BTCUSDT', bidPrice: 59990, askPrice: 60010, receivedAt: Date.now(), ...over,
 });
 
-function make(opts: { ticker?: unknown; spent?: number } = {}) {
+function make(opts: { ticker?: unknown; spent?: number; quote?: unknown; symbol?: string } = {}) {
   const limits = { get: jest.fn(async () => DEFAULT_LIMITS) };
   const db = { dailyNotionalSince: jest.fn(async (_since: Date) => opts.spent ?? 0) };
   const market = { getTickerSnapshot: jest.fn(() => (opts.ticker === undefined ? ticker() : opts.ticker)) };
-  return { svc: new GuardrailService(limits as never, db as never, market as never), db, market };
+  const micro = {
+    symbol: opts.symbol ?? 'BTCUSDT',
+    referenceQuote: jest.fn((_venue: string, _maxAgeMs: number) => (opts.quote === undefined ? { bid: 59980, ask: 60020 } : opts.quote)),
+  };
+  return { svc: new GuardrailService(limits as never, db as never, market as never, micro as never), db, market, micro };
 }
 
 const buy = { symbol: 'BTCUSDT', side: 'buy' as const, type: 'market' as const, size: 0.002 };
@@ -35,6 +39,39 @@ describe('GuardrailService', () => {
   it('refuses to guess when the ticker is for a different symbol or missing', async () => {
     expect((await make({ ticker: ticker({ symbol: 'ETHUSDT' }) }).svc.check(buy)).allowed).toBe(false);
     expect((await make({ ticker: null }).svc.check(buy)).allowed).toBe(false);
+  });
+
+  it("prices an order on another exchange from that exchange's own live quote", async () => {
+    const { svc, micro } = make();
+    const buyR = await svc.check({ ...buy, exchange: 'okx' });
+    expect(buyR.allowed).toBe(true);
+    expect(buyR.notionalUsd).toBeCloseTo(0.002 * 60020, 6);
+    expect(micro.referenceQuote).toHaveBeenCalledWith('okx', expect.any(Number));
+    const sellR = await svc.check({ ...buy, exchange: 'mexc', side: 'sell' });
+    expect(sellR.notionalUsd).toBeCloseTo(0.002 * 59980, 6);
+  });
+
+  it('does not use the Binance ticker for another exchange', async () => {
+    const { svc, market } = make({ quote: null });
+    const r = await svc.check({ ...buy, exchange: 'kucoin' });
+    expect(r.allowed).toBe(false);
+    expect(r.violations.join(' ')).toMatch(/No fresh reference price/);
+    expect(market.getTickerSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('refuses another exchange for a symbol the feeds do not track', async () => {
+    const { svc, micro } = make({ symbol: 'ETHUSDT' });
+    const r = await svc.check({ ...buy, exchange: 'okx' });
+    expect(r.allowed).toBe(false);
+    expect(micro.referenceQuote).not.toHaveBeenCalled();
+  });
+
+  it('refuses another exchange when the live feed service is not available', async () => {
+    const limits = { get: jest.fn(async () => DEFAULT_LIMITS) };
+    const db = { dailyNotionalSince: jest.fn(async () => 0) };
+    const market = { getTickerSnapshot: jest.fn(() => ticker()) };
+    const svc = new GuardrailService(limits as never, db as never, market as never);
+    expect((await svc.check({ ...buy, exchange: 'okx' })).allowed).toBe(false);
   });
 
   it("applies today's accepted total from the ledger", async () => {
