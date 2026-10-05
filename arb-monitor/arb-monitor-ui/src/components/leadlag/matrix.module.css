@@ -1,0 +1,82 @@
+.caption {
+  margin-bottom: 12px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.matrix {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px; /* the 2px surface gap that separates touching cells */
+  table-layout: fixed;
+  font-size: 12px;
+}
+.matrix th {
+  padding: 6px 8px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.matrix thead th {
+  font-size: 11px;
+}
+.corner {
+  color: var(--text-tertiary) !important;
+  font-weight: 500 !important;
+}
+.matrix td {
+  height: 38px;
+  padding: 0 8px;
+  text-align: center;
+  border-radius: 3px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.swatch {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 1px;
+}
+
+.self {
+  background: transparent;
+}
+.behind {
+  background: var(--bg-app);
+}
+.none {
+  background: var(--bg-app);
+  color: var(--text-tertiary);
+  font: 500 11px var(--font-ui) !important;
+}
+.together {
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  font: 500 11px var(--font-ui) !important;
+}
+.ahead {
+  cursor: default;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  color: var(--text-tertiary);
+  font: 11px var(--font-num);
+}
+.legendStep {
+  width: 22px;
+  height: 8px;
+  border-radius: 2px;
+}

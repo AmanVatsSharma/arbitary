@@ -28,11 +28,12 @@
 }
 .panelHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   min-height: 40px;
-  padding: 0 16px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .panelTitle {
@@ -44,6 +45,7 @@
 }
 .panelActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   color: var(--text-tertiary);
@@ -127,6 +129,8 @@
 /* ───────── Segmented control ───────── */
 .seg {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 2px;
   padding: 2px;
   background: var(--bg-input);
@@ -134,7 +138,9 @@
   border-radius: var(--radius-control);
 }
 .segItem {
-  flex: 1;
+  flex: 1 0 auto;
+  padding: 0 12px;
+  white-space: nowrap;
   height: 28px;
   border: 1px solid transparent;
   border-radius: 3px;

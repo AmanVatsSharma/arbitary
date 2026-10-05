@@ -1,0 +1,137 @@
+.chart {
+  position: relative;
+  outline: none;
+}
+.chart:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: var(--radius-control);
+}
+.dim {
+  opacity: 0.55;
+  transition: opacity var(--t-fast);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 10px;
+}
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px 3px 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--t-fast), opacity var(--t-fast);
+}
+.legendItem:hover {
+  background: var(--bg-raised);
+}
+.legendItem[aria-pressed='false'] {
+  opacity: 0.45;
+}
+.legendKey {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid;
+  border-radius: 1px;
+}
+.legendValue {
+  font-family: var(--font-num);
+  color: var(--text-primary);
+}
+
+.svg {
+  display: block;
+  overflow: visible;
+}
+.gridLine {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+.baseLine {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.tick {
+  fill: var(--text-tertiary);
+  font: 11px var(--font-num);
+}
+.axisTitle {
+  fill: var(--text-tertiary);
+  font: 11px var(--font-ui);
+}
+.endLabel {
+  fill: var(--text-secondary);
+  font: 11px var(--font-ui);
+}
+.vline {
+  stroke: var(--text-tertiary);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+.vlineLabel {
+  fill: var(--text-secondary);
+  font: 11px var(--font-ui);
+}
+.crosshair {
+  stroke: var(--text-tertiary);
+  stroke-width: 1;
+}
+.empty {
+  fill: var(--text-tertiary);
+  font: 12px var(--font-ui);
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 5;
+  min-width: 176px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  pointer-events: none;
+}
+.tipTitle {
+  margin-bottom: 6px;
+  color: var(--text-tertiary);
+  font: 11px var(--font-num);
+}
+.tipRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 0;
+  font-size: 12px;
+}
+.tipKey {
+  width: 10px;
+  height: 0;
+  border-top: 2px solid;
+  border-radius: 1px;
+  flex: none;
+}
+.tipName {
+  color: var(--text-secondary);
+}
+.tipValue {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-primary);
+  font: 600 12px var(--font-num);
+}
+
+/* The table twin of a chart. */
+.twin {
+  max-height: 320px;
+  overflow: auto;
+}

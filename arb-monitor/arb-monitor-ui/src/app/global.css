@@ -34,11 +34,12 @@
   --warn: #e3a43a;
   --warn-dim: rgba(227, 164, 58, 0.12);
 
-  /* Exchange markers (8px squares only) */
-  --ex-binance: #f0b90b;
-  --ex-okx: #e6e9ef;
-  --ex-kucoin: #23af91;
-  --ex-mexc: #2c7be5;
+  /* Venue colours: the first four validated categorical slots (dark), fixed per venue everywhere.
+     Validated with the dataviz validator against the panel colours (all checks pass). */
+  --ex-binance: #3987e5;
+  --ex-okx: #d95926;
+  --ex-kucoin: #199e70;
+  --ex-mexc: #c98500;
 
   /* Type */
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;

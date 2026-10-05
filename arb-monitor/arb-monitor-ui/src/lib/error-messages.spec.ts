@@ -28,6 +28,7 @@ describe('describeError', () => {
     ['database_unavailable', 'Service unavailable'],
     ['master_key_missing', 'Key storage is not configured'],
     ['network_error', 'Network error'],
+    ['busy', 'Service busy'],
     ['exchange_not_supported', 'Invalid order'],
     ['symbol_required', 'Invalid order'],
     ['invalid_limits', 'Invalid input'],

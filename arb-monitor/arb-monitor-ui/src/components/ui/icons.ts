@@ -22,6 +22,7 @@ export {
   Lock,
   Menu,
   Plug,
+  Radar,
   RefreshCw,
   Settings,
   ShieldAlert,

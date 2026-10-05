@@ -1,0 +1,123 @@
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 14px 16px;
+  margin-bottom: 4px;
+}
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 18px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-control);
+  background: var(--bg-app);
+}
+.bannerEdge {
+  border-left-color: var(--accent);
+}
+.bannerFees {
+  border-left-color: var(--warn);
+}
+.bannerNone {
+  border-left-color: var(--border-strong);
+}
+.bannerHead {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.bannerDetail {
+  max-width: 820px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.bannerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.facts {
+  margin-bottom: 18px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.facts strong {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-family: var(--font-num);
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-bottom: 18px;
+}
+.chartTitle {
+  margin-bottom: 2px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.chartCaption {
+  margin-bottom: 12px;
+  max-width: 520px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notes {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dirUp {
+  color: var(--buy);
+}
+.dirDown {
+  color: var(--sell);
+}
+.dirCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 1099px) {
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

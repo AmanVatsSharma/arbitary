@@ -10,7 +10,7 @@
  *   FIXTURE_STATE=disconnected node dev/fixture-backend.mjs
  *   curl -X POST localhost:3997/__fixture/state -d '{"state":"disconnected"}'   (switch live)
  *
- * /api/stream/* and /api/latency/* are piped to the real local backend (REAL_BACKEND, default
+ * /api/stream/*, /api/latency/* and /api/analytics/* are piped to the real local backend (REAL_BACKEND, default
  * 127.0.0.1:3999) so market data on screen is live public data.
  *
  * Triggers (all values are fake):
@@ -126,7 +126,11 @@ function pipeToReal(req, res) {
       r.pipe(res);
     },
   );
-  upstream.on('error', () => fail(res, 502, 'binance_unreachable', 'The real local backend is not running (market data unavailable).'));
+  upstream.on('error', () => {
+    // If the stream already started (the backend restarted mid-stream) there is no second response to send.
+    if (res.headersSent) return void res.destroy();
+    fail(res, 502, 'binance_unreachable', 'The real local backend is not running (market data unavailable).');
+  });
   // The response closing means the browser went away. (`req` 'close' fires as soon as a GET body is
   // consumed, which would kill every stream immediately.)
   res.on('close', () => upstream.destroy());
@@ -138,7 +142,7 @@ const server = http.createServer(async (req, res) => {
   const path = url.pathname;
   const m = req.method;
 
-  if (path.startsWith('/api/stream/') || path.startsWith('/api/latency/')) return pipeToReal(req, res);
+  if (path.startsWith('/api/stream/') || path.startsWith('/api/latency/') || path.startsWith('/api/analytics/')) return pipeToReal(req, res);
 
   if (path === '/__fixture/state' && m === 'POST') {
     const b = await readJson(req);
