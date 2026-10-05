@@ -9,6 +9,7 @@ import { GuardrailService } from './guardrail.service';
 import { parseEnabledVenues } from './venues/enabled-venues';
 import { KucoinVenue } from './venues/kucoin/kucoin-venue';
 import { MexcVenue } from './venues/mexc/mexc-venue';
+import { OkxVenue } from './venues/okx/okx-venue';
 import { VenueRegistry } from './venues/venue-registry';
 import { WsEventsGateway } from './ws-events.gateway';
 
@@ -28,7 +29,7 @@ import { WsEventsGateway } from './ws-events.gateway';
     {
       provide: VenueRegistry,
       useFactory: (binance: BinanceExecutionStrategy) =>
-        new VenueRegistry([binance, new MexcVenue(), new KucoinVenue()], parseEnabledVenues(process.env.ENABLED_VENUES)),
+        new VenueRegistry([binance, new OkxVenue(), new KucoinVenue(), new MexcVenue()], parseEnabledVenues(process.env.ENABLED_VENUES)),
       inject: [BinanceExecutionStrategy],
     },
   ],
