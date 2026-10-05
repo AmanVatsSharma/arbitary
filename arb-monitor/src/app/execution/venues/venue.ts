@@ -62,3 +62,16 @@ export function classifyVenueError(err: unknown): OutcomeClass {
   if (err instanceof OrderNotSentError) return 'definitive';
   return classifyHttpError(String((err as Error)?.message ?? err));
 }
+
+export type KeyCheckCode = 'key_rejected' | 'cannot_trade' | 'withdrawals_enabled' | 'exchange_unreachable';
+
+/** A key was refused by a read-only check before it was stored. The message never contains the key or secret. */
+export class KeyCheckError extends Error {
+  constructor(
+    readonly code: KeyCheckCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'KeyCheckError';
+  }
+}
