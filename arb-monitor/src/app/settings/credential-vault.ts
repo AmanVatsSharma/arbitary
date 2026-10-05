@@ -4,9 +4,10 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 /** DI token for the (nullable) vault provided by SettingsCoreModule. */
 export const CREDENTIAL_VAULT = 'CREDENTIAL_VAULT';
 
-const AAD = Buffer.from('arb-credentials:binance:v1');
 const IV_LEN = 12;
 const TAG_LEN = 16;
+/** Binds a ciphertext to its exchange. For Binance this is byte-for-byte the value used before exchanges existed. */
+const aadFor = (exchange: string) => Buffer.from(`arb-credentials:${exchange}:v1`);
 
 export class VaultError extends Error {
   constructor(
@@ -43,15 +44,15 @@ export class CredentialVault {
     return new CredentialVault(value.trim());
   }
 
-  encrypt(plain: string): Buffer {
+  encrypt(plain: string, exchange = 'binance'): Buffer {
     const iv = randomBytes(IV_LEN);
     const cipher = createCipheriv('aes-256-gcm', this.key, iv);
-    cipher.setAAD(AAD);
+    cipher.setAAD(aadFor(exchange));
     const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
     return Buffer.concat([iv, cipher.getAuthTag(), body]);
   }
 
-  decrypt(blob: Buffer): string {
+  decrypt(blob: Buffer, exchange = 'binance'): string {
     if (blob.length < IV_LEN + TAG_LEN + 1) {
       throw new VaultError('ciphertext_invalid', 'Stored credential is malformed');
     }
@@ -60,7 +61,7 @@ export class CredentialVault {
     const body = blob.subarray(IV_LEN + TAG_LEN);
     try {
       const decipher = createDecipheriv('aes-256-gcm', this.key, iv);
-      decipher.setAAD(AAD);
+      decipher.setAAD(aadFor(exchange));
       decipher.setAuthTag(tag);
       return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8');
     } catch {

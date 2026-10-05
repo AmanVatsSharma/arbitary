@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createCipheriv, randomBytes } from 'node:crypto';
 import { CredentialVault, VaultError, createVaultFromEnv } from './credential-vault';
 
 const newKey = () => randomBytes(32).toString('base64');
@@ -33,6 +33,31 @@ describe('CredentialVault', () => {
   it('cannot decrypt with a different master key', () => {
     const blob = new CredentialVault(newKey()).encrypt('x');
     expect(() => new CredentialVault(newKey()).decrypt(blob)).toThrow(VaultError);
+  });
+
+  it('still decrypts values stored before exchanges were bound (the Binance format is unchanged)', () => {
+    const keyB64 = newKey();
+    const key = Buffer.from(keyB64, 'base64');
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    cipher.setAAD(Buffer.from('arb-credentials:binance:v1'));
+    const body = Buffer.concat([cipher.update('legacy-secret', 'utf8'), cipher.final()]);
+    const legacy = Buffer.concat([iv, cipher.getAuthTag(), body]);
+    expect(new CredentialVault(keyB64).decrypt(legacy)).toBe('legacy-secret');
+  });
+
+  it('binds a value to its exchange: another exchange cannot read it', () => {
+    const vault = new CredentialVault(newKey());
+    const blob = vault.encrypt('okx-secret', 'okx');
+    expect(vault.decrypt(blob, 'okx')).toBe('okx-secret');
+    expect(() => vault.decrypt(blob, 'binance')).toThrow(VaultError);
+    expect(() => vault.decrypt(blob)).toThrow(VaultError);
+  });
+
+  it('defaults to binance when no exchange is given', () => {
+    const vault = new CredentialVault(newKey());
+    expect(vault.decrypt(vault.encrypt('x', 'binance'))).toBe('x');
+    expect(vault.decrypt(vault.encrypt('x'), 'binance')).toBe('x');
   });
 
   it('rejects truncated ciphertext', () => {
