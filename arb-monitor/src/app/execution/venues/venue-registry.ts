@@ -20,6 +20,10 @@ export class VenueRegistry {
     return this.byId.get(id);
   }
 
+  all(): ExchangeVenue[] {
+    return [...this.byId.values()];
+  }
+
   enabledIds(): ExchangeType[] {
     return [...this.enabled];
   }

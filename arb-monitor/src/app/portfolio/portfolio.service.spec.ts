@@ -9,10 +9,14 @@ const prices = {
   snapshot: async () => ({ usdPrice: (a: string) => (a === 'USDT' ? 1 : a === 'BTC' ? 60000 : null) }),
 };
 
-function make(opts: { connected?: boolean; balances?: typeof balances } = {}) {
+function make(opts: { connected?: boolean; balances?: typeof balances; byExchange?: Record<string, unknown> } = {}) {
   const execution = {
-    isLiveConfigured: () => opts.connected ?? true,
-    getAccountBalance: jest.fn(async () => opts.balances ?? balances),
+    connectedExchanges: () => (opts.connected ?? true ? Object.keys(opts.byExchange ?? { binance: 1 }) : []),
+    getAccountBalance: jest.fn(async (ex: string) => {
+      const v = opts.byExchange?.[ex];
+      if (v instanceof Error) throw v;
+      return (v as typeof balances | undefined) ?? opts.balances ?? balances;
+    }),
   };
   return new PortfolioService(execution as never, prices as never);
 }
@@ -46,7 +50,7 @@ describe('PortfolioService', () => {
   });
 
   it('survives a price-feed outage by leaving non-USDT assets unvalued', async () => {
-    const execution = { isLiveConfigured: () => true, getAccountBalance: async () => balances };
+    const execution = { connectedExchanges: () => ['binance'], getAccountBalance: async () => balances };
     const broken = {
       snapshot: async () => {
         throw new Error('down');
@@ -57,5 +61,20 @@ describe('PortfolioService', () => {
     expect(summary.byExchange[0].unvaluedAssets).toEqual(['BTC', 'XYZ']);
     expect(summary.byExchange[0].balances.BTC.valueUsd).toBeNull();
     expect(summary.byExchange[0].balances.USDT.valueUsd).toBe(100);
+  });
+
+  it('values every connected exchange and sums them, keeping each exchange separate', async () => {
+    const svc = make({ byExchange: { binance: [{ asset: 'USDT', free: 100, locked: 0 }], okx: [{ asset: 'USDT', free: 50, locked: 0 }, { asset: 'BTC', free: 0.1, locked: 0 }] } });
+    const summary = await svc.getSummary();
+    expect(summary.byExchange.map((e) => e.exchange)).toEqual(['binance', 'okx']);
+    expect(summary.totalValue).toBeCloseTo(100 + 50 + 0.1 * 60000, 6);
+    expect(summary.byExchange[1].balances.BTC.valueUsd).toBeCloseTo(6000, 6);
+  });
+
+  it('one exchange failing to answer does not drop the others', async () => {
+    const svc = make({ byExchange: { binance: [{ asset: 'USDT', free: 100, locked: 0 }], okx: new Error('OKX down') } });
+    const summary = await svc.getSummary();
+    expect(summary.byExchange.map((e) => e.exchange)).toEqual(['binance']);
+    expect(summary.totalValue).toBe(100);
   });
 });

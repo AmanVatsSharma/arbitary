@@ -8,6 +8,7 @@ import { VENUE_LABEL } from '../microstructure/tick';
 import { AuditService } from '../settings/audit.service';
 import { GuardrailService } from './guardrail.service';
 import { OrderRequestError, parseOrderRequest } from './order-request';
+import { ALL_VENUES } from './venues/enabled-venues';
 import type { ExchangeVenue } from './venues/venue';
 import { VenueRegistry } from './venues/venue-registry';
 import { WsEventsGateway } from './ws-events.gateway';
@@ -235,12 +236,13 @@ export class ExecutionService implements OnModuleInit {
     }
   }
 
-  async cancelOrder(orderId: string, ctx: RequestContext = {}): Promise<Order | null> {
-    const venue = this.binance();
+  async cancelOrder(orderId: string, ctx: RequestContext = {}, exchange?: string): Promise<Order | null> {
+    const id = this.exchangeOrDefault(exchange);
+    const venue = this.connectedVenue(id);
     const result = await venue.cancel(orderId);
     if (result) this.wsGateway.broadcastOrder(result);
     await this.audit.record({
-      ip: ctx.ip ?? null, action: 'order.cancel', outcome: result ? 'ok' : 'error', detail: { orderId },
+      ip: ctx.ip ?? null, action: 'order.cancel', outcome: result ? 'ok' : 'error', detail: { orderId, exchange: id },
     });
     return result;
   }
@@ -250,20 +252,18 @@ export class ExecutionService implements OnModuleInit {
   }
 
   async getOpenOrders(exchange?: string): Promise<Order[]> {
-    return this.binance().getOpenOrders(exchange as never);
+    return this.connectedVenue(this.exchangeOrDefault(exchange)).getOpenOrders();
   }
 
-  /** Live Binance account balances (wallet view). */
-  async getAccountBalance(): Promise<Array<{ asset: string; free: number; locked: number }>> {
-    const s = this.binance() as unknown as {
-      getAccountBalance?: () => Promise<Array<{ asset: string; free: number; locked: number }>>;
-    };
-    return s.getAccountBalance ? s.getAccountBalance() : [];
+  /** Live balances of one exchange (Binance by default). Needs keys, but not that orders are switched on. */
+  async getAccountBalance(exchange?: string): Promise<Array<{ asset: string; free: number; locked: number }>> {
+    const venue = this.connectedVenue(this.exchangeOrDefault(exchange));
+    return venue.getAccountBalance ? venue.getAccountBalance() : [];
   }
 
   /** Live Binance trade history for the default symbol. */
   async getRecentTrades(limit = 20): Promise<unknown[]> {
-    const s = this.binance() as unknown as { getRecentTrades?: (limit?: number) => Promise<unknown[]> };
+    const s = this.connectedVenue('binance') as unknown as { getRecentTrades?: (limit?: number) => Promise<unknown[]> };
     return s.getRecentTrades ? s.getRecentTrades(limit) : [];
   }
 
@@ -275,10 +275,25 @@ export class ExecutionService implements OnModuleInit {
     return this.venues.get('binance')?.isConfigured ?? false;
   }
 
-  /** The read and cancel paths are still Binance-only; they land per exchange in the later adapter plans. */
-  private binance(): ExchangeVenue {
-    const venue = this.venues.get('binance');
-    if (!venue || !venue.isConfigured) throw new ConflictException(notConnected('binance'));
+  /** The exchanges that currently have keys loaded, in registry order. */
+  connectedExchanges(): ExchangeType[] {
+    return this.venues.all().filter((v) => v.isConfigured).map((v) => v.id);
+  }
+
+  private exchangeOrDefault(raw?: string): ExchangeType {
+    if (raw === undefined || raw === null || raw === '') return 'binance';
+    if (!ALL_VENUES.includes(raw as ExchangeType)) {
+      throw new BadRequestException({
+        code: 'exchange_not_supported',
+        message: 'Unknown exchange. Use binance, okx, kucoin or mexc.',
+      });
+    }
+    return raw as ExchangeType;
+  }
+
+  private connectedVenue(exchange: ExchangeType): ExchangeVenue {
+    const venue = this.venues.get(exchange);
+    if (!venue || !venue.isConfigured) throw new ConflictException(notConnected(exchange));
     return venue;
   }
 }

@@ -38,6 +38,8 @@ export interface ExchangeVenue {
   cancel(orderId: string): Promise<Order | null>;
   getOrder(orderId: string): Promise<Order | null>;
   getOpenOrders(exchange?: ExchangeType): Promise<Order[]>;
+  /** Live free and locked balances, non-empty assets only. */
+  getAccountBalance?(): Promise<Array<{ asset: string; free: number; locked: number }>>;
   /** Decides whether a thrown error means the order was definitely refused or may still exist. */
   classifyError(err: unknown): OutcomeClass;
 }

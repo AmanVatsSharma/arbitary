@@ -45,6 +45,11 @@ describe('VenueRegistry', () => {
     expect(r.enabledIds()).toEqual(['binance']);
   });
 
+  it('lists every registered venue', () => {
+    const r = new VenueRegistry([venue('binance'), venue('okx')], ['binance']);
+    expect(r.all().map((v) => v.id)).toEqual(['binance', 'okx']);
+  });
+
   it('returns undefined for an exchange with no adapter, even when enabled', () => {
     const r = new VenueRegistry([venue('binance')], ['binance', 'okx']);
     expect(r.isEnabled('okx')).toBe(true);

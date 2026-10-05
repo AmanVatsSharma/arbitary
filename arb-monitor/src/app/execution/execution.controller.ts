@@ -7,10 +7,10 @@ import { ExecutionService } from './execution.service';
 export class ExecutionController {
   constructor(private readonly executionService: ExecutionService) { }
 
-  /** Live Binance account balances — the "Binance panel" wallet view. */
+  /** Live account balances of one exchange (?exchange=okx; Binance by default). */
   @Get('account')
-  getAccount() {
-    return this.executionService.getAccountBalance();
+  getAccount(@Query('exchange') exchange?: string) {
+    return this.executionService.getAccountBalance(exchange);
   }
 
   /** Live Binance trade history for the default symbol. */
@@ -45,8 +45,8 @@ export class ExecutionController {
   }
 
   @Post('cancel/:id')
-  async cancelOrder(@Param('id') id: string, @Req() req: RequestLike) {
-    const result = await this.executionService.cancelOrder(id, { ip: clientIp(req) });
+  async cancelOrder(@Param('id') id: string, @Req() req: RequestLike, @Query('exchange') exchange?: string) {
+    const result = await this.executionService.cancelOrder(id, { ip: clientIp(req) }, exchange);
     return { order: result ?? { id, status: 'not_found' } };
   }
 }

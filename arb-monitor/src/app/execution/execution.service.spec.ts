@@ -194,3 +194,50 @@ describe('ExecutionService read/cancel paths', () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'order.cancel' }));
   });
 });
+
+describe('ExecutionService per-exchange read paths', () => {
+  const withOkx = (okx: Record<string, unknown> = {}, enabled: Array<'binance' | 'okx'> = ['binance', 'okx']) =>
+    setup({ enabled, extraVenues: [{ id: 'okx', label: 'OKX', ...okx }] });
+
+  it('reads the balance of the named exchange, and Binance by default', async () => {
+    const { service, strategy, extra } = withOkx({ getAccountBalance: jest.fn(async () => [{ asset: 'USDT', free: 5, locked: 0 }]) });
+    expect(await service.getAccountBalance('okx')).toEqual([{ asset: 'USDT', free: 5, locked: 0 }]);
+    await service.getAccountBalance();
+    expect(strategy.getAccountBalance).toHaveBeenCalledTimes(1);
+    expect((extra[0] as any).getAccountBalance).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a 409 naming the exchange when that exchange is not connected', async () => {
+    const { service } = withOkx({ isConfigured: false });
+    await expect(service.getAccountBalance('okx')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'exchange_not_connected', message: expect.stringContaining('OKX') }) });
+  });
+
+  it('reads balances even for an exchange whose orders are switched off (connection check only)', async () => {
+    const { service } = withOkx({ getAccountBalance: jest.fn(async () => []) }, ['binance']);
+    await expect(service.getAccountBalance('okx')).resolves.toEqual([]);
+  });
+
+  it('lists the exchanges that currently have keys loaded', () => {
+    const { service } = withOkx({ isConfigured: false });
+    expect(service.connectedExchanges()).toEqual(['binance']);
+    const both = withOkx();
+    expect(both.service.connectedExchanges()).toEqual(['binance', 'okx']);
+  });
+
+  it('routes open orders and cancels to the named exchange', async () => {
+    const { service, strategy, extra, audit } = withOkx({ getOpenOrders: jest.fn(async () => []), cancel: jest.fn(async () => ({ id: 'O1', status: 'cancelled' })) });
+    await service.getOpenOrders('okx');
+    expect((extra[0] as any).getOpenOrders).toHaveBeenCalled();
+    expect(strategy.getOpenOrders).not.toHaveBeenCalled();
+    await service.cancelOrder('O1', { ip: '203.0.113.9' }, 'okx');
+    expect((extra[0] as any).cancel).toHaveBeenCalledWith('O1');
+    expect(strategy.cancel).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'order.cancel', detail: expect.objectContaining({ exchange: 'okx' }) }));
+  });
+
+  it('rejects an unknown exchange name on the read paths (400)', async () => {
+    const { service } = setup();
+    await expect(service.getAccountBalance('coinbase' as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.getOpenOrders('coinbase')).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { Balance, ExchangeBalance, PortfolioSummary, Position } from '@arb-monitor/shared-types';
+import type { Balance, ExchangeBalance, ExchangeType, PortfolioSummary, Position } from '@arb-monitor/shared-types';
 import { ExecutionService } from '../execution/execution.service';
 import { PriceService, PriceSnapshot } from './price.service';
 
-/** Portfolio computed from the live Binance account and real prices. No constants, no guesses. */
+/** Portfolio computed from the live account of every connected exchange and real prices. No constants, no guesses. */
 @Injectable()
 export class PortfolioService {
   private readonly positions = new Map<string, Position>();
-  private latest: ExchangeBalance | null = null;
+  private readonly latest = new Map<ExchangeType, ExchangeBalance>();
   private sessionStartValue: number | null = null;
   private peakValue = 0;
 
@@ -16,13 +16,15 @@ export class PortfolioService {
     private readonly prices: PriceService,
   ) {}
 
-  /** Re-reads balances from Binance and values them. Leaves the portfolio empty when not connected. */
+  /**
+   * Re-reads balances from every connected exchange and values them. An exchange that fails to answer is left out
+   * of this round (the others still show); with nothing connected the portfolio is empty.
+   */
   async refresh(): Promise<void> {
-    if (!this.execution.isLiveConfigured()) {
-      this.latest = null;
-      return;
-    }
-    const raw = await this.execution.getAccountBalance();
+    const exchanges = this.execution.connectedExchanges();
+    for (const known of Array.from(this.latest.keys())) if (!exchanges.includes(known)) this.latest.delete(known);
+    if (exchanges.length === 0) return;
+
     let snapshot: PriceSnapshot;
     try {
       snapshot = await this.prices.snapshot();
@@ -30,30 +32,41 @@ export class PortfolioService {
       snapshot = { usdPrice: (asset) => (asset === 'USDT' ? 1 : null) };
     }
 
-    const balances: Record<string, Balance> = {};
-    const unvaluedAssets: string[] = [];
-    let total = 0;
-    for (const b of raw) {
-      const amount = b.free + b.locked;
-      const usd = snapshot.usdPrice(b.asset);
-      const valueUsd = usd === null ? null : amount * usd;
-      balances[b.asset] = { asset: b.asset, free: b.free, locked: b.locked, total: amount, valueUsd };
-      if (valueUsd === null) unvaluedAssets.push(b.asset);
-      else total += valueUsd;
+    for (const exchange of exchanges) {
+      let raw: Array<{ asset: string; free: number; locked: number }>;
+      try {
+        raw = await this.execution.getAccountBalance(exchange);
+      } catch {
+        this.latest.delete(exchange);
+        continue;
+      }
+      const balances: Record<string, Balance> = {};
+      const unvaluedAssets: string[] = [];
+      let total = 0;
+      for (const b of raw) {
+        const amount = b.free + b.locked;
+        const usd = snapshot.usdPrice(b.asset);
+        const valueUsd = usd === null ? null : amount * usd;
+        balances[b.asset] = { asset: b.asset, free: b.free, locked: b.locked, total: amount, valueUsd };
+        if (valueUsd === null) unvaluedAssets.push(b.asset);
+        else total += valueUsd;
+      }
+      this.latest.set(exchange, {
+        exchange,
+        balances,
+        estimatedValue: total,
+        updatedAt: new Date().toISOString(),
+        unvaluedAssets,
+      });
     }
-    this.latest = {
-      exchange: 'binance',
-      balances,
-      estimatedValue: total,
-      updatedAt: new Date().toISOString(),
-      unvaluedAssets,
-    };
-    if (this.sessionStartValue === null) this.sessionStartValue = total;
-    this.peakValue = Math.max(this.peakValue, total);
+
+    const all = Array.from(this.latest.values()).reduce((sum, e) => sum + e.estimatedValue, 0);
+    if (this.sessionStartValue === null && this.latest.size > 0) this.sessionStartValue = all;
+    this.peakValue = Math.max(this.peakValue, all);
   }
 
   getBalances(): ExchangeBalance[] {
-    return this.latest ? [this.latest] : [];
+    return Array.from(this.latest.values());
   }
 
   getPositions(exchange?: string): Position[] {
