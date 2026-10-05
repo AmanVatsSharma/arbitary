@@ -186,14 +186,16 @@ export class CredentialsService implements OnModuleInit {
     });
 
     const status = await this.status(exchange);
-    if (permissions.ipRestricted) return status;
-    return {
-      ...status,
-      warning:
+    const warnings: string[] = [];
+    if (!permissions.ipRestricted) {
+      warnings.push(
         exchange === 'binance'
           ? "This key is not restricted to specific IP addresses. Restrict it to this server's IP address in Binance so a leaked key cannot be used from anywhere else."
           : `${shape.label} does not tell us whether this key is restricted to specific IP addresses. Restrict it to this server's IP address in ${shape.label} so a leaked key cannot be used from anywhere else.`,
-    };
+      );
+    }
+    warnings.push(...(permissions.notes ?? []));
+    return warnings.length ? { ...status, warning: warnings.join(' ') } : status;
   }
 
   async disconnect(exchange: ExchangeType, ip: string | null): Promise<ExchangeStatus> {

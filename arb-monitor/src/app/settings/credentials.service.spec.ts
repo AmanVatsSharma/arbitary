@@ -177,6 +177,15 @@ describe('CredentialsService.connect (other exchanges)', () => {
     await expect(down.svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, null)).rejects.toBeInstanceOf(BadGatewayException);
   });
 
+  it('shows the exchange notes (for example an unopened account type) as part of the connection warning', async () => {
+    const { svc } = setup({
+      kucoinValidate: jest.fn(async () => ({ spotTrading: true, withdrawalsEnabled: false, withdrawalsUnknown: false, ipRestricted: true, notes: ['Your KuCoin Spot HF account is not opened.'] })),
+    });
+    const status = await svc.connect('kucoin', { apiKey: KC_KEY, apiSecret: KC_SECRET, passphrase: 'pp' }, null);
+    expect(status.connected).toBe(true);
+    expect(status.warning).toBe('Your KuCoin Spot HF account is not opened.');
+  });
+
   it('says so (501) for an exchange that has no adapter yet', async () => {
     const { svc } = setup();
     await expect(svc.connect('okx', { apiKey: '3f2b7c1e-9a4d-4e6b-8c11-0d5e7f9a2b3c', apiSecret: 'a1b2c3d4'.repeat(4), passphrase: 'p' }, null)).rejects.toBeInstanceOf(NotImplementedException);

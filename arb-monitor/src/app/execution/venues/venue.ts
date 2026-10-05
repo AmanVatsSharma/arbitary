@@ -10,6 +10,8 @@ export interface KeyPermissions {
   /** True when the exchange gives us no way to see withdrawal permission: the owner must confirm the key is trade-only. */
   withdrawalsUnknown?: boolean;
   ipRestricted: boolean;
+  /** Things the owner should know about this connection (for example an account type that is not opened). */
+  notes?: string[];
 }
 
 /** Decrypted exchange credentials. `passphrase` is only used by OKX and KuCoin. */
