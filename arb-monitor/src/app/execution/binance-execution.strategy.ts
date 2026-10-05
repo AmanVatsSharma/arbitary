@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ExecutionResult, ExecutionStrategy, Order, OrderSide, ExchangeType } from '@arb-monitor/shared-types';
 import { BINANCE_BASE_URL } from './binance-constants';
 import { buildSignedQuery } from './binance-signing';
+import { classifyHttpError, type ExchangeVenue, type OutcomeClass } from './venues/venue';
 import { WsEventsGateway } from './ws-events.gateway';
 
 /**
@@ -12,8 +13,10 @@ import { WsEventsGateway } from './ws-events.gateway';
  * base-URL override. Every order must carry an explicit, validated symbol.
  */
 @Injectable()
-export class BinanceExecutionStrategy implements ExecutionStrategy {
+export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenue {
   private readonly logger = new Logger(BinanceExecutionStrategy.name);
+  readonly id: ExchangeType = 'binance';
+  readonly label = 'Binance';
   private readonly baseUrl = BINANCE_BASE_URL;
   private apiKey = '';
   private apiSecret = '';
@@ -48,6 +51,10 @@ export class BinanceExecutionStrategy implements ExecutionStrategy {
 
   get isConfigured(): boolean {
     return this.configured;
+  }
+
+  classifyError(err: unknown): OutcomeClass {
+    return classifyHttpError(String((err as Error)?.message ?? err));
   }
 
   // ------------------------------------------------------------------ //
