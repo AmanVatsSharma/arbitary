@@ -12,6 +12,7 @@ import { BinanceModule } from './binance/binance.module';
 import { TradesModule } from './trades/trades.module';
 import { PortfolioModule } from './portfolio/portfolio.module';
 import { SettingsModule } from './settings/settings.module';
+import { MicrostructureModule } from './microstructure/microstructure.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { SettingsModule } from './settings/settings.module';
     TradesModule,
     PortfolioModule,
     SettingsModule,
+    MicrostructureModule,
   ],
 })
 export class AppModule { }
