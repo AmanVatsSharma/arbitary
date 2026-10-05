@@ -1,6 +1,9 @@
+import type { ExchangeType } from '@arb-monitor/shared-types';
 import type { OrderLimits } from '../settings/limits';
 
 export interface GuardInput {
+  /** The exchange the order is for; the reference price comes from its own feed. Defaults to binance. */
+  exchange?: ExchangeType;
   symbol: string;
   side: 'buy' | 'sell';
   type: 'market' | 'limit';

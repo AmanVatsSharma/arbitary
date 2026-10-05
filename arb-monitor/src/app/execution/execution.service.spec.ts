@@ -4,14 +4,23 @@ import {
 } from '@nestjs/common';
 import { DatabaseUnavailableError } from '../database/database.service';
 import { ExecutionService } from './execution.service';
+import { classifyHttpError } from './venues/venue';
+import { VenueRegistry } from './venues/venue-registry';
 
 const filled = async (order: any) => ({
   order: { ...order, status: 'filled', filledSize: order.size, avgFillPrice: 60000, fills: [] },
   fill: undefined,
 });
 
-function setup(over: { strategy?: Record<string, unknown>; guardrails?: Record<string, unknown> } = {}) {
-  const strategy = {
+function setup(over: {
+  strategy?: Record<string, unknown>;
+  guardrails?: Record<string, unknown>;
+  enabled?: Array<'binance' | 'okx' | 'kucoin' | 'mexc'>;
+  extraVenues?: Array<Record<string, unknown>>;
+} = {}) {
+  const venueDouble = (id: string, label: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    label,
     isConfigured: true,
     execute: jest.fn(filled),
     cancel: jest.fn(async () => null),
@@ -19,8 +28,12 @@ function setup(over: { strategy?: Record<string, unknown>; guardrails?: Record<s
     getOpenOrders: jest.fn(async () => []),
     getAccountBalance: jest.fn(async () => []),
     getRecentTrades: jest.fn(async () => []),
-    ...over.strategy,
-  };
+    classifyError: (e: unknown) => classifyHttpError(String((e as Error)?.message ?? e)),
+    ...extra,
+  });
+  const strategy = venueDouble('binance', 'Binance', over.strategy);
+  const extra = (over.extraVenues ?? []).map((v) => venueDouble(String(v.id), String(v.label ?? v.id), v));
+  const registry = new VenueRegistry([strategy as never, ...(extra as never[])], over.enabled ?? ['binance']);
   const gateway = { broadcastOrder: jest.fn(), broadcastFill: jest.fn() };
   const db = {
     isReady: false,
@@ -29,22 +42,58 @@ function setup(over: { strategy?: Record<string, unknown>; guardrails?: Record<s
     loadFills: jest.fn(async () => []),
   };
   const guardrails = {
-    check: jest.fn(async () => ({ allowed: true, violations: [], notionalUsd: 120 })),
+    check: jest.fn(async (_input: unknown) => ({ allowed: true, violations: [], notionalUsd: 120 })),
     ...over.guardrails,
   };
   const audit = { record: jest.fn(async () => undefined) };
-  const service = new ExecutionService(strategy as never, gateway as never, db as never, guardrails as never, audit as never);
-  return { service, strategy, gateway, db, guardrails, audit };
+  const service = new ExecutionService(registry, gateway as never, db as never, guardrails as never, audit as never);
+  return { service, strategy, extra, gateway, db, guardrails, audit };
 }
 
 const valid = { exchange: 'binance', symbol: 'BTCUSDT', side: 'buy' as const, type: 'market' as const, size: 0.002 };
 
 describe('ExecutionService.placeOrder', () => {
-  it('rejects any exchange other than binance (400) and never reaches Binance', async () => {
+  it('rejects an unknown exchange (400) and never reaches an exchange', async () => {
     const { service, strategy, guardrails } = setup();
-    await expect(service.placeOrder({ ...valid, exchange: 'okx' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.placeOrder({ ...valid, exchange: 'coinbase' })).rejects.toBeInstanceOf(BadRequestException);
     expect(guardrails.check).not.toHaveBeenCalled();
     expect(strategy.execute).not.toHaveBeenCalled();
+  });
+
+  it('refuses an exchange that is not enabled on this server (400 exchange_not_enabled)', async () => {
+    const { service, extra, guardrails, audit } = setup({ extraVenues: [{ id: 'okx', label: 'OKX' }] });
+    await expect(service.placeOrder({ ...valid, exchange: 'okx' })).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'exchange_not_enabled' }),
+    });
+    expect(guardrails.check).not.toHaveBeenCalled();
+    expect((extra[0] as any).execute).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: 'rejected', detail: expect.objectContaining({ code: 'exchange_not_enabled', exchange: 'okx' }) }),
+    );
+  });
+
+  it('treats an enabled exchange with no adapter as not connected (409)', async () => {
+    const { service, guardrails } = setup({ enabled: ['binance', 'okx'] });
+    await expect(service.placeOrder({ ...valid, exchange: 'okx' })).rejects.toBeInstanceOf(ConflictException);
+    expect(guardrails.check).not.toHaveBeenCalled();
+  });
+
+  it('routes an order to the named exchange: guards, executes and stores it as that exchange', async () => {
+    const { service, strategy, extra, guardrails, db } = setup({
+      enabled: ['binance', 'okx'],
+      extraVenues: [{ id: 'okx', label: 'OKX' }],
+    });
+    await service.placeOrder({ ...valid, exchange: 'okx' });
+    expect((extra[0] as any).execute).toHaveBeenCalledWith(expect.objectContaining({ exchange: 'okx', symbol: 'BTCUSDT' }));
+    expect(strategy.execute).not.toHaveBeenCalled();
+    expect(guardrails.check).toHaveBeenCalledWith(expect.objectContaining({ exchange: 'okx', symbol: 'BTCUSDT' }));
+    expect(db.saveOrder).toHaveBeenCalledWith(expect.objectContaining({ exchange: 'okx', status: 'filled' }));
+  });
+
+  it('names the exchange when it refuses an order', async () => {
+    const execute = jest.fn().mockRejectedValue(new Error('OKX POST /api/v5/trade/order -> HTTP 400: {"code":"51008"}'));
+    const { service } = setup({ enabled: ['binance', 'okx'], extraVenues: [{ id: 'okx', label: 'OKX', execute }] });
+    await expect(service.placeOrder({ ...valid, exchange: 'okx' })).rejects.toThrow(/OKX rejected the order/);
   });
 
   it('requires an explicit symbol (400)', async () => {

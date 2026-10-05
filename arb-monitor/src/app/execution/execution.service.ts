@@ -2,12 +2,14 @@ import {
   BadGatewayException, BadRequestException, ConflictException, Injectable, OnModuleInit,
   ServiceUnavailableException, UnprocessableEntityException,
 } from '@nestjs/common';
-import type { ExecutionResult, Order, OrderSide, OrderType } from '@arb-monitor/shared-types';
+import type { ExchangeType, ExecutionResult, Order, OrderSide, OrderType } from '@arb-monitor/shared-types';
 import { DatabaseService, DatabaseUnavailableError } from '../database/database.service';
+import { VENUE_LABEL } from '../microstructure/tick';
 import { AuditService } from '../settings/audit.service';
-import { ExecutionStrategy } from './execution.strategy';
 import { GuardrailService } from './guardrail.service';
 import { OrderRequestError, parseOrderRequest } from './order-request';
+import type { ExchangeVenue } from './venues/venue';
+import { VenueRegistry } from './venues/venue-registry';
 import { WsEventsGateway } from './ws-events.gateway';
 
 export interface PlaceOrderParams {
@@ -23,10 +25,10 @@ export interface RequestContext {
   ip?: string | null;
 }
 
-const NOT_CONNECTED = {
+const notConnected = (exchange: ExchangeType) => ({
   code: 'exchange_not_connected',
-  message: 'Connect Binance in Settings before placing orders.',
-};
+  message: `Connect ${VENUE_LABEL[exchange]} in Settings before placing orders.`,
+});
 
 @Injectable()
 export class ExecutionService implements OnModuleInit {
@@ -36,7 +38,7 @@ export class ExecutionService implements OnModuleInit {
   private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
-    private readonly strategy: ExecutionStrategy,
+    private readonly venues: VenueRegistry,
     private readonly wsGateway: WsEventsGateway,
     private readonly db: DatabaseService,
     private readonly guardrails: GuardrailService,
@@ -92,18 +94,33 @@ export class ExecutionService implements OnModuleInit {
       }
       throw err;
     }
+    const label = VENUE_LABEL[req.exchange];
 
-    if (!this.strategy.isConfigured) {
+    if (!this.venues.isEnabled(req.exchange)) {
       await this.audit.record({
-        ip, action: 'order.place', outcome: 'rejected', detail: { code: NOT_CONNECTED.code, symbol: req.symbol },
+        ip, action: 'order.place', outcome: 'rejected',
+        detail: { code: 'exchange_not_enabled', exchange: req.exchange, symbol: req.symbol },
       });
-      throw new ConflictException(NOT_CONNECTED);
+      throw new BadRequestException({
+        code: 'exchange_not_enabled',
+        message: `Orders on ${label} are switched off on this server.`,
+      });
+    }
+
+    const venue = this.venues.get(req.exchange);
+    if (!venue || !venue.isConfigured) {
+      const nc = notConnected(req.exchange);
+      await this.audit.record({
+        ip, action: 'order.place', outcome: 'rejected',
+        detail: { code: nc.code, exchange: req.exchange, symbol: req.symbol },
+      });
+      throw new ConflictException(nc);
     }
 
     let guard;
     try {
       guard = await this.guardrails.check({
-        symbol: req.symbol, side: req.side, type: req.type, size: req.size, limitPrice: req.price,
+        exchange: req.exchange, symbol: req.symbol, side: req.side, type: req.type, size: req.size, limitPrice: req.price,
       });
     } catch (err) {
       if (err instanceof DatabaseUnavailableError) {
@@ -117,7 +134,7 @@ export class ExecutionService implements OnModuleInit {
     if (!guard.allowed) {
       await this.audit.record({
         ip, action: 'order.place', outcome: 'rejected',
-        detail: { symbol: req.symbol, side: req.side, size: req.size, violations: guard.violations },
+        detail: { exchange: req.exchange, symbol: req.symbol, side: req.side, size: req.size, violations: guard.violations },
       });
       throw new UnprocessableEntityException({
         code: 'order_limits_exceeded',
@@ -129,7 +146,7 @@ export class ExecutionService implements OnModuleInit {
     const now = new Date().toISOString();
     const order: Order = {
       id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      exchange: 'binance',
+      exchange: req.exchange,
       symbol: req.symbol,
       side: req.side,
       type: req.type,
@@ -145,12 +162,12 @@ export class ExecutionService implements OnModuleInit {
     this.orders.set(order.id, order);
 
     try {
-      const result = await this.strategy.execute(order);
+      const result = await venue.execute(order);
       this.wsGateway.broadcastOrder(result.order);
 
       await this.db.saveOrder({
         id: result.order.id,
-        exchange: 'binance',
+        exchange: req.exchange,
         symbol: req.symbol,
         side: result.order.side,
         type: result.order.type,
@@ -169,7 +186,7 @@ export class ExecutionService implements OnModuleInit {
         await this.db.saveFill({
           id: result.fill.id ?? `fill_${result.order.id}`,
           orderId: result.order.id,
-          exchange: result.fill.exchange ?? 'binance',
+          exchange: result.fill.exchange ?? req.exchange,
           symbol: req.symbol,
           side: result.fill.side ?? result.order.side,
           price: result.fill.price,
@@ -182,23 +199,23 @@ export class ExecutionService implements OnModuleInit {
       await this.audit.record({
         ip, action: 'order.place', outcome: 'ok',
         detail: {
-          orderId: result.order.id, symbol: req.symbol, side: req.side, type: req.type,
+          orderId: result.order.id, exchange: req.exchange, symbol: req.symbol, side: req.side, type: req.type,
           size: req.size, notionalUsd: guard.notionalUsd, status: result.order.status,
         },
       });
       return result;
     } catch (error) {
       const message = String((error as Error)?.message ?? error);
-      // HTTP 4xx from Binance = definitive rejection. Anything else (timeout, 5xx, network)
-      // is ambiguous: the order may exist, so it still counts toward the daily limit.
-      const definitive = /HTTP 4\d\d/.test(message);
+      // A definitive refusal (the venue says so) is stored as failed. Anything else (timeout, 5xx, network)
+      // is ambiguous: the order may exist, so it is stored as unknown and still counts toward the daily limit.
+      const definitive = venue.classifyError(error) === 'definitive';
       order.status = 'failed';
-      order.reason = definitive ? message.slice(0, 300) : 'Not confirmed by Binance — it may have been placed';
+      order.reason = definitive ? message.slice(0, 300) : `Not confirmed by ${label} — it may have been placed`;
       order.updatedAt = new Date().toISOString();
       this.wsGateway.broadcastOrder(order);
 
       await this.db.saveOrder({
-        id: order.id, exchange: 'binance', symbol: req.symbol, side: order.side, type: order.type,
+        id: order.id, exchange: req.exchange, symbol: req.symbol, side: order.side, type: order.type,
         size: order.size, price: order.price,
         status: definitive ? 'failed' : 'unknown',
         requestedSize: order.requestedSize, filledSize: order.filledSize,
@@ -206,21 +223,21 @@ export class ExecutionService implements OnModuleInit {
       });
       await this.audit.record({
         ip, action: 'order.place', outcome: 'error',
-        detail: { symbol: req.symbol, side: req.side, size: req.size, definitive, message: message.slice(0, 200) },
+        detail: { exchange: req.exchange, symbol: req.symbol, side: req.side, size: req.size, definitive, message: message.slice(0, 200) },
       });
 
       throw new BadGatewayException({
         code: definitive ? 'exchange_rejected' : 'exchange_unconfirmed',
         message: definitive
-          ? `Binance rejected the order: ${message.slice(0, 250)}`
-          : 'Binance did not confirm the order. It may or may not have been placed — check your Binance open orders and trade history before retrying.',
+          ? `${label} rejected the order: ${message.slice(0, 250)}`
+          : `${label} did not confirm the order. It may or may not have been placed — check your ${label} open orders and trade history before retrying.`,
       });
     }
   }
 
   async cancelOrder(orderId: string, ctx: RequestContext = {}): Promise<Order | null> {
-    this.requireConnected();
-    const result = await this.strategy.cancel(orderId);
+    const venue = this.binance();
+    const result = await venue.cancel(orderId);
     if (result) this.wsGateway.broadcastOrder(result);
     await this.audit.record({
       ip: ctx.ip ?? null, action: 'order.cancel', outcome: result ? 'ok' : 'error', detail: { orderId },
@@ -233,14 +250,12 @@ export class ExecutionService implements OnModuleInit {
   }
 
   async getOpenOrders(exchange?: string): Promise<Order[]> {
-    this.requireConnected();
-    return this.strategy.getOpenOrders(exchange as never);
+    return this.binance().getOpenOrders(exchange as never);
   }
 
   /** Live Binance account balances (wallet view). */
   async getAccountBalance(): Promise<Array<{ asset: string; free: number; locked: number }>> {
-    this.requireConnected();
-    const s = this.strategy as unknown as {
+    const s = this.binance() as unknown as {
       getAccountBalance?: () => Promise<Array<{ asset: string; free: number; locked: number }>>;
     };
     return s.getAccountBalance ? s.getAccountBalance() : [];
@@ -248,8 +263,7 @@ export class ExecutionService implements OnModuleInit {
 
   /** Live Binance trade history for the default symbol. */
   async getRecentTrades(limit = 20): Promise<unknown[]> {
-    this.requireConnected();
-    const s = this.strategy as unknown as { getRecentTrades?: (limit?: number) => Promise<unknown[]> };
+    const s = this.binance() as unknown as { getRecentTrades?: (limit?: number) => Promise<unknown[]> };
     return s.getRecentTrades ? s.getRecentTrades(limit) : [];
   }
 
@@ -258,10 +272,13 @@ export class ExecutionService implements OnModuleInit {
   }
 
   isLiveConfigured(): boolean {
-    return this.strategy.isConfigured;
+    return this.venues.get('binance')?.isConfigured ?? false;
   }
 
-  private requireConnected(): void {
-    if (!this.strategy.isConfigured) throw new ConflictException(NOT_CONNECTED);
+  /** The read and cancel paths are still Binance-only; they land per exchange in the later adapter plans. */
+  private binance(): ExchangeVenue {
+    const venue = this.venues.get('binance');
+    if (!venue || !venue.isConfigured) throw new ConflictException(notConnected('binance'));
+    return venue;
   }
 }
