@@ -1,4 +1,4 @@
-import type { Confidence, ExchangeType, FollowStats, Verdict } from '@arb-monitor/shared-types';
+import type { Confidence, ExchangeType, FollowStats, Verdict, VenueFeedHealth } from '@arb-monitor/shared-types';
 import { exchangeLabel } from './exchange-meta';
 import { DEFAULT_FEE_BPS } from './follow-form';
 import { fmtMoney } from './format';
@@ -65,6 +65,22 @@ export function firstMoverSentence(v: Verdict): string {
   if (v.followers.length === 0) return first;
   const later = v.followers.map((f) => `${exchangeLabel(f.venue)} about ${roundTo10(f.lagMs)} ms later`);
   return `${first} The same move reaches ${joinNames(later)}. A blink takes about ${BLINK_MS} ms.`;
+}
+
+/** The same threshold the server uses before it warns that a feed is too coarse for fine timing. */
+export const COARSE_FEED_MS = 90;
+
+/**
+ * Honesty notes for the Simple view: a head start measured on a venue that only reports every ~100 ms
+ * (MEXC) or more is only approximate. Only venues named in the answer are mentioned.
+ */
+export function timingCaveats(v: Verdict, feeds: VenueFeedHealth[]): string[] {
+  const named = new Set<ExchangeType>([...v.leaders, ...v.followers.map((f) => f.venue)]);
+  return feeds.flatMap((f) =>
+    named.has(f.venue) && f.resolutionMs !== null && f.resolutionMs >= COARSE_FEED_MS
+      ? [`${exchangeLabel(f.venue)} sends prices about every ${roundTo10(f.resolutionMs)} ms, so its timing is only approximate.`]
+      : [],
+  );
 }
 
 export type MoneyKind = 'insufficient' | 'no-gain' | 'loss' | 'even' | 'gain';

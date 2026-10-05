@@ -1,4 +1,4 @@
-import type { FollowStats, Verdict } from '@arb-monitor/shared-types';
+import type { ExchangeType, FollowStats, Verdict, VenueFeedHealth } from '@arb-monitor/shared-types';
 import {
   bpsToUsd,
   copyingSentence,
@@ -8,8 +8,24 @@ import {
   firstMoverSentence,
   moneyAnswer,
   sureLabel,
+  timingCaveats,
   usdWhole,
 } from './plain-language';
+
+const feed = (venue: ExchangeType, resolutionMs: number | null): VenueFeedHealth => ({
+  venue,
+  state: 'live',
+  messagesPerSec: 10,
+  ticksPerSec: 1,
+  lastMessageAgeMs: 10,
+  medianGapMs: 100,
+  p95GapMs: 200,
+  resolutionMs,
+  exchangeStampLagMs: null,
+  spreadBps: 0.01,
+  reconnects: 0,
+  channel: 'test',
+});
 
 const verdict = (over: Partial<Verdict> = {}): Verdict => ({
   kind: 'leader',
@@ -108,6 +124,25 @@ describe('who moves first, in a sentence', () => {
     expect(sureLabel('moderate')).toBe('Moderate');
     expect(sureLabel('low')).toBe('Low');
     expect(sureLabel('none')).toBe('Not enough data');
+  });
+});
+
+describe('timing caveats for coarse feeds', () => {
+  it('warns when a venue named in the answer reports in coarse steps', () => {
+    const feeds = [feed('binance', 20), feed('kucoin', 40), feed('mexc', 102)];
+    const v = verdict({ followers: [{ venue: 'mexc', lagMs: 93, confidence: 'moderate' }] });
+    expect(timingCaveats(v, feeds)).toEqual(['MEXC sends prices about every 100 ms, so its timing is only approximate.']);
+  });
+
+  it('stays quiet for fine feeds and for venues not in the answer', () => {
+    const feeds = [feed('binance', 50), feed('okx', 2_041), feed('mexc', null)];
+    const v = verdict({ leaders: ['binance'], followers: [{ venue: 'kucoin', lagMs: 40, confidence: 'high' }] });
+    expect(timingCaveats(v, feeds)).toEqual([]);
+  });
+
+  it('names nothing when the answer names no venue', () => {
+    const v = verdict({ kind: 'inconclusive', confidence: 'none', leaders: [], leader: null, followers: [] });
+    expect(timingCaveats(v, [feed('mexc', 102)])).toEqual([]);
   });
 });
 

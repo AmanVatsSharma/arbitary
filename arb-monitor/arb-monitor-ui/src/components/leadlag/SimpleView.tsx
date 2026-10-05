@@ -3,7 +3,7 @@
 import type { FollowParams, FollowStudy, LeadLagOverview } from '@arb-monitor/shared-types';
 import { describeError } from '../../lib/error-messages';
 import { windowLabel } from '../../lib/leadlag-format';
-import { firstMoverSentence, sureLabel } from '../../lib/plain-language';
+import { firstMoverSentence, sureLabel, timingCaveats } from '../../lib/plain-language';
 import type { Resource } from '../../lib/use-resource';
 import { Badge, InlineAlert, Panel, Skeleton } from '../ui';
 import { LagLadder } from './LagLadder';
@@ -23,6 +23,7 @@ export function SimpleView({
   follow: FollowParams;
 }) {
   const { data, error, loading } = overview;
+  const caveats = data ? timingCaveats(data.verdict, data.feeds) : [];
 
   return (
     <div className={styles.page}>
@@ -35,24 +36,33 @@ export function SimpleView({
         )}
         {!data && !loading && error && <InlineAlert severity="error" title={describeError(error).title} detail={describeError(error).detail} />}
         {data && (
-          <div className={styles.verdict}>
-            <div>
-              <div className={styles.eyebrow}>
-                <Badge tone={data.verdict.confidence === 'none' ? 'neutral' : data.verdict.confidence === 'low' ? 'warn' : 'accent'}>
-                  How sure: {sureLabel(data.verdict.confidence)}
-                </Badge>
-                <span>{data.symbol}</span>
-                <span>Based on the last {windowLabel(data.windowSec)}</span>
-              </div>
-              <p className={simple.sentence}>{firstMoverSentence(data.verdict)}</p>
-            </div>
-            {data.verdict.leaders.length > 0 && (
+          <>
+            <div className={styles.verdict}>
               <div>
-                <div className={styles.ladderTitle}>Head start over the first mover</div>
-                <LagLadder verdict={data.verdict} />
+                <div className={styles.eyebrow}>
+                  <Badge tone={data.verdict.confidence === 'none' ? 'neutral' : data.verdict.confidence === 'low' ? 'warn' : 'accent'}>
+                    How sure: {sureLabel(data.verdict.confidence)}
+                  </Badge>
+                  <span>{data.symbol}</span>
+                  <span>Based on the last {windowLabel(data.windowSec)}</span>
+                </div>
+                <p className={simple.sentence}>{firstMoverSentence(data.verdict)}</p>
               </div>
+              {data.verdict.leaders.length > 0 && (
+                <div>
+                  <div className={styles.ladderTitle}>Head start over the first mover</div>
+                  <LagLadder verdict={data.verdict} />
+                </div>
+              )}
+            </div>
+            {caveats.length > 0 && (
+              <ul className={styles.verdictNotes}>
+                {caveats.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
             )}
-          </div>
+          </>
         )}
       </Panel>
 
