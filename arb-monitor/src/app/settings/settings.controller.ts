@@ -1,8 +1,10 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Put, Req, ServiceUnavailableException,
+  BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Put, Req, ServiceUnavailableException,
 } from '@nestjs/common';
+import type { ExchangeType } from '@arb-monitor/shared-types';
 import { DatabaseService, DatabaseUnavailableError } from '../database/database.service';
 import { dailyWindowStart } from '../execution/daily-window';
+import { ALL_VENUES } from '../execution/venues/enabled-venues';
 import { AuditService } from './audit.service';
 import { clientIp, RequestLike } from './client-ip';
 import { CredentialsService } from './credentials.service';
@@ -16,6 +18,32 @@ function dbDown(err: unknown): never {
   throw err;
 }
 
+function exchangeParam(id: string): ExchangeType {
+  if (!ALL_VENUES.includes(id as ExchangeType)) {
+    throw new NotFoundException({ code: 'unknown_exchange', message: 'Unknown exchange.' });
+  }
+  return id as ExchangeType;
+}
+
+/** The endpoint of every exchange is a constant in code; nothing a client sends can change it. */
+function refuseBaseUrl(body: unknown): void {
+  if (body && typeof body === 'object' && 'baseUrl' in body) {
+    throw new BadRequestException({
+      code: 'base_url_not_allowed',
+      message: 'The exchange endpoint is fixed to mainnet and cannot be changed.',
+    });
+  }
+}
+
+type ConnectBody = { apiKey?: unknown; apiSecret?: unknown; passphrase?: unknown; tradeOnlyConfirmed?: unknown; baseUrl?: unknown };
+
+const pick = (b: ConnectBody | undefined) => ({
+  apiKey: b?.apiKey,
+  apiSecret: b?.apiSecret,
+  passphrase: b?.passphrase,
+  tradeOnlyConfirmed: b?.tradeOnlyConfirmed,
+});
+
 @Controller('settings')
 export class SettingsController {
   constructor(
@@ -25,25 +53,44 @@ export class SettingsController {
     private readonly db: DatabaseService,
   ) {}
 
+  /** Binance, kept for the existing UI. */
   @Get('exchange')
   status() {
-    return this.credentials.status().catch(dbDown);
+    return this.credentials.status('binance').catch(dbDown);
   }
 
   @Put('exchange')
-  connect(@Body() body: { apiKey?: unknown; apiSecret?: unknown; baseUrl?: unknown }, @Req() req: RequestLike) {
-    if (body && typeof body === 'object' && 'baseUrl' in body) {
-      throw new BadRequestException({
-        code: 'base_url_not_allowed',
-        message: 'The exchange endpoint is fixed to Binance mainnet and cannot be changed.',
-      });
-    }
-    return this.credentials.connect(body?.apiKey, body?.apiSecret, clientIp(req)).catch(dbDown);
+  connect(@Body() body: ConnectBody, @Req() req: RequestLike) {
+    refuseBaseUrl(body);
+    return this.credentials.connect('binance', pick(body), clientIp(req)).catch(dbDown);
   }
 
   @Delete('exchange')
   disconnect(@Req() req: RequestLike) {
-    return this.credentials.disconnect(clientIp(req)).catch(dbDown);
+    return this.credentials.disconnect('binance', clientIp(req)).catch(dbDown);
+  }
+
+  /** Every exchange: connection status, whether orders are switched on, whether a passphrase is needed. */
+  @Get('exchanges')
+  allExchanges() {
+    return this.credentials.statusAll().catch(dbDown);
+  }
+
+  @Get('exchanges/:id')
+  oneExchange(@Param('id') id: string) {
+    return this.credentials.status(exchangeParam(id)).catch(dbDown);
+  }
+
+  @Put('exchanges/:id')
+  connectExchange(@Param('id') id: string, @Body() body: ConnectBody, @Req() req: RequestLike) {
+    const exchange = exchangeParam(id);
+    refuseBaseUrl(body);
+    return this.credentials.connect(exchange, pick(body), clientIp(req)).catch(dbDown);
+  }
+
+  @Delete('exchanges/:id')
+  disconnectExchange(@Param('id') id: string, @Req() req: RequestLike) {
+    return this.credentials.disconnect(exchangeParam(id), clientIp(req)).catch(dbDown);
   }
 
   @Get('limits')

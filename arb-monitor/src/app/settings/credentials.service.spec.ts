@@ -1,7 +1,9 @@
 import {
-  BadGatewayException, BadRequestException, ServiceUnavailableException, UnprocessableEntityException,
+  BadGatewayException, BadRequestException, NotImplementedException, ServiceUnavailableException, UnprocessableEntityException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { VenueRegistry } from '../execution/venues/venue-registry';
+import { KeyCheckError } from '../execution/venues/venue';
 import { CredentialVault } from './credential-vault';
 import { CredentialsService } from './credentials.service';
 import { KeyValidationError } from './exchange-key-validator';
@@ -9,41 +11,65 @@ import type { StoredCredential } from './credentials.repository';
 
 const KEY = 'A'.repeat(64);
 const SECRET = 'B'.repeat(64);
+const MEXC_KEY = 'mx0vglAbCdEfGh1234';
+const MEXC_SECRET = 'a1b2c3d4'.repeat(4);
+const KC_KEY = 'a1b2c3d4'.repeat(3);
+const KC_SECRET = '3f2b7c1e-9a4d-4e6b-8c11-0d5e7f9a2b3c';
 const PERMS = { spotTrading: true, withdrawalsEnabled: false, ipRestricted: true };
+const UNKNOWN_PERMS = { spotTrading: true, withdrawalsEnabled: false, withdrawalsUnknown: true, ipRestricted: false };
 const vault = () => new CredentialVault(randomBytes(32).toString('base64'));
 
-function setup(opts: { vault?: CredentialVault | null; dbReady?: boolean; validate?: jest.Mock } = {}) {
-  let row: StoredCredential | null = null;
+function venueDouble(id: string, label: string, extra: Record<string, unknown> = {}) {
+  let configured = false;
+  return {
+    id,
+    label,
+    get isConfigured() { return configured; },
+    configureCredentials: jest.fn(() => { configured = true; }),
+    clearCredentials: jest.fn(() => { configured = false; }),
+    ...extra,
+  };
+}
+
+function setup(opts: {
+  vault?: CredentialVault | null;
+  dbReady?: boolean;
+  validate?: jest.Mock;
+  mexcValidate?: jest.Mock;
+  kucoinValidate?: jest.Mock;
+  enabled?: Array<'binance' | 'okx' | 'kucoin' | 'mexc'>;
+} = {}) {
+  const rows = new Map<string, StoredCredential>();
   const repo = {
-    get: jest.fn(async () => row),
-    put: jest.fn(async (c: StoredCredential) => { row = c; }),
-    delete: jest.fn(async () => { row = null; }),
+    get: jest.fn(async (ex: string) => rows.get(ex) ?? null),
+    put: jest.fn(async (c: StoredCredential) => { rows.set(c.exchange, c); }),
+    delete: jest.fn(async (ex: string) => { rows.delete(ex); }),
   };
   const validator = { validate: opts.validate ?? jest.fn(async () => PERMS) };
-  let configured = false;
-  const strategy = {
-    get isConfigured() { return configured; },
-    configure: jest.fn(() => { configured = true; }),
-    disconnect: jest.fn(() => { configured = false; }),
-  };
+  const binance = venueDouble('binance', 'Binance');
+  const mexc = venueDouble('mexc', 'MEXC', { validateKey: opts.mexcValidate ?? jest.fn(async () => UNKNOWN_PERMS) });
+  const kucoin = venueDouble('kucoin', 'KuCoin', { validateKey: opts.kucoinValidate ?? jest.fn(async () => UNKNOWN_PERMS) });
+  const registry = new VenueRegistry([binance as never, mexc as never, kucoin as never], opts.enabled ?? ['binance']);
   const audit = { record: jest.fn(async () => undefined) };
   const db = { isReady: opts.dbReady ?? true };
   const v = opts.vault === undefined ? vault() : opts.vault;
-  const svc = new CredentialsService(repo as never, validator as never, strategy as never, audit as never, db as never, v);
-  return { svc, repo, validator, strategy, audit, vault: v, getRow: () => row };
+  const svc = new CredentialsService(repo as never, validator as never, registry as never, audit as never, db as never, v);
+  return { svc, repo, validator, binance, mexc, kucoin, registry, audit, vault: v, rows };
 }
 
-describe('CredentialsService.connect', () => {
-  it('validates, stores ciphertext (not plaintext), hot-swaps the strategy, and audits', async () => {
-    const { svc, repo, strategy, audit, vault: v, getRow } = setup();
-    const status = await svc.connect(KEY, SECRET, '203.0.113.9');
+describe('CredentialsService.connect (binance)', () => {
+  it('validates, stores ciphertext (not plaintext), hot-swaps the venue, and audits', async () => {
+    const { svc, repo, binance, audit, vault: v, rows } = setup();
+    const status = await svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, '203.0.113.9');
     expect(status.connected).toBe(true);
+    expect(status.exchange).toBe('binance');
     expect(status.keyHint).toBe(KEY.slice(-4));
-    expect(strategy.configure).toHaveBeenCalledWith(KEY, SECRET);
-    const stored = getRow()!;
+    expect(binance.configureCredentials).toHaveBeenCalledWith({ apiKey: KEY, apiSecret: SECRET, passphrase: undefined });
+    const stored = rows.get('binance')!;
     expect(stored.apiKeyEnc.toString('latin1')).not.toContain(KEY);
-    expect(v!.decrypt(stored.apiKeyEnc)).toBe(KEY);
-    expect(v!.decrypt(stored.apiSecretEnc)).toBe(SECRET);
+    expect(v!.decrypt(stored.apiKeyEnc, 'binance')).toBe(KEY);
+    expect(v!.decrypt(stored.apiSecretEnc, 'binance')).toBe(SECRET);
+    expect(stored.apiPassphraseEnc).toBeNull();
     expect(stored.masterKeyId).toBe(v!.keyId);
     expect(repo.put).toHaveBeenCalledTimes(1);
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'settings.exchange.connect', outcome: 'ok', ip: '203.0.113.9' }));
@@ -51,7 +77,7 @@ describe('CredentialsService.connect', () => {
 
   it('never returns or audits the key or secret', async () => {
     const { svc, audit } = setup();
-    const status = await svc.connect(KEY, SECRET, null);
+    const status = await svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null);
     expect(JSON.stringify(status)).not.toContain(KEY);
     expect(JSON.stringify(status)).not.toContain(SECRET);
     expect(JSON.stringify(audit.record.mock.calls)).not.toContain(KEY);
@@ -60,7 +86,7 @@ describe('CredentialsService.connect', () => {
 
   it('warns when the key is not IP-restricted', async () => {
     const { svc } = setup({ validate: jest.fn(async () => ({ ...PERMS, ipRestricted: false })) });
-    expect((await svc.connect(KEY, SECRET, null)).warning).toMatch(/not restricted to specific IP/);
+    expect((await svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null)).warning).toMatch(/not restricted to specific IP/);
   });
 
   it.each([
@@ -68,68 +94,143 @@ describe('CredentialsService.connect', () => {
     ['short key', 'abc', SECRET],
     ['key with symbols', 'A'.repeat(63) + '!', SECRET],
     ['missing secret', KEY, undefined],
-  ])('rejects malformed input (%s) before calling Binance', async (_l, k, s) => {
+  ])('rejects malformed input (%s) before calling the exchange', async (_l, k, s) => {
     const { svc, validator } = setup();
-    await expect(svc.connect(k, s, null)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.connect('binance', { apiKey: k, apiSecret: s }, null)).rejects.toBeInstanceOf(BadRequestException);
     expect(validator.validate).not.toHaveBeenCalled();
   });
 
   it('returns 503 master_key_missing when the server has no encryption key', async () => {
     const { svc, validator } = setup({ vault: null });
-    await expect(svc.connect(KEY, SECRET, null)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null)).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(validator.validate).not.toHaveBeenCalled();
   });
 
   it('returns 503 database_unavailable when Postgres is down', async () => {
     const { svc, validator } = setup({ dbReady: false });
-    await expect(svc.connect(KEY, SECRET, null)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null)).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(validator.validate).not.toHaveBeenCalled();
   });
 
   it('returns 422 and stores nothing when the key can withdraw', async () => {
     const validate = jest.fn().mockRejectedValue(new KeyValidationError('withdrawals_enabled', 'can withdraw'));
-    const { svc, repo, strategy, audit } = setup({ validate });
-    await expect(svc.connect(KEY, SECRET, null)).rejects.toBeInstanceOf(UnprocessableEntityException);
+    const { svc, repo, binance, audit } = setup({ validate });
+    await expect(svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null)).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(repo.put).not.toHaveBeenCalled();
-    expect(strategy.configure).not.toHaveBeenCalled();
+    expect(binance.configureCredentials).not.toHaveBeenCalled();
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'rejected' }));
   });
 
   it('returns 502 when Binance is unreachable', async () => {
     const validate = jest.fn().mockRejectedValue(new KeyValidationError('binance_unreachable', 'down'));
-    await expect(setup({ validate }).svc.connect(KEY, SECRET, null)).rejects.toBeInstanceOf(BadGatewayException);
+    await expect(setup({ validate }).svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null)).rejects.toBeInstanceOf(BadGatewayException);
+  });
+});
+
+describe('CredentialsService.connect (other exchanges)', () => {
+  it('stores a MEXC key bound to MEXC, validates through the venue, and needs the trade-only confirmation', async () => {
+    const { svc, mexc, rows, vault: v, audit } = setup();
+    await expect(svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET }, null)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'confirm_trade_only' }),
+    });
+    expect(rows.size).toBe(0);
+    expect(mexc.configureCredentials).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'rejected' }));
+
+    const status = await svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, '203.0.113.9');
+    expect(status).toMatchObject({ exchange: 'mexc', connected: true, ordersEnabled: false });
+    expect(mexc.configureCredentials).toHaveBeenCalledWith({ apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, passphrase: undefined });
+    const stored = rows.get('mexc')!;
+    expect(v!.decrypt(stored.apiKeyEnc, 'mexc')).toBe(MEXC_KEY);
+    expect(() => v!.decrypt(stored.apiKeyEnc, 'binance')).toThrow();
+    expect(stored.permissions).toMatchObject({ withdrawalsUnknown: true });
+    expect(status.warning).toMatch(/IP/);
+  });
+
+  it('passes the passphrase to the venue and stores it encrypted for that exchange', async () => {
+    const { svc, kucoin, rows, vault: v } = setup();
+    await svc.connect('kucoin', { apiKey: KC_KEY, apiSecret: KC_SECRET, passphrase: 'my pass phrase', tradeOnlyConfirmed: true }, null);
+    expect(kucoin.configureCredentials).toHaveBeenCalledWith({ apiKey: KC_KEY, apiSecret: KC_SECRET, passphrase: 'my pass phrase' });
+    const stored = rows.get('kucoin')!;
+    expect(stored.apiPassphraseEnc).not.toBeNull();
+    expect(v!.decrypt(stored.apiPassphraseEnc as Buffer, 'kucoin')).toBe('my pass phrase');
+    expect(stored.apiPassphraseEnc!.toString('latin1')).not.toContain('my pass phrase');
+  });
+
+  it('refuses a KuCoin key without a passphrase before calling the exchange', async () => {
+    const { svc, kucoin } = setup();
+    await expect(svc.connect('kucoin', { apiKey: KC_KEY, apiSecret: KC_SECRET, tradeOnlyConfirmed: true }, null)).rejects.toBeInstanceOf(BadRequestException);
+    expect((kucoin as any).validateKey).not.toHaveBeenCalled();
+  });
+
+  it('does not need the confirmation when the exchange showed the key cannot withdraw', async () => {
+    const { svc } = setup({ mexcValidate: jest.fn(async () => ({ ...UNKNOWN_PERMS, withdrawalsUnknown: false })) });
+    const status = await svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET }, null);
+    expect(status.connected).toBe(true);
+  });
+
+  it('maps venue key-check failures to 422 and 502 and stores nothing', async () => {
+    const rejected = setup({ mexcValidate: jest.fn().mockRejectedValue(new KeyCheckError('withdrawals_enabled', 'can withdraw')) });
+    await expect(rejected.svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, null)).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(rejected.repo.put).not.toHaveBeenCalled();
+    const down = setup({ mexcValidate: jest.fn().mockRejectedValue(new KeyCheckError('exchange_unreachable', 'down')) });
+    await expect(down.svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, null)).rejects.toBeInstanceOf(BadGatewayException);
+  });
+
+  it('says so (501) for an exchange that has no adapter yet', async () => {
+    const { svc } = setup();
+    await expect(svc.connect('okx', { apiKey: '3f2b7c1e-9a4d-4e6b-8c11-0d5e7f9a2b3c', apiSecret: 'a1b2c3d4'.repeat(4), passphrase: 'p' }, null)).rejects.toBeInstanceOf(NotImplementedException);
+  });
+
+  it('keeps each exchange separate: connecting MEXC does not touch Binance', async () => {
+    const { svc, binance } = setup();
+    await svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, null);
+    expect(binance.configureCredentials).not.toHaveBeenCalled();
+    expect((await svc.status('binance')).connected).toBe(false);
   });
 });
 
 describe('CredentialsService status / boot / disconnect', () => {
-  it('reports not connected when nothing is stored', async () => {
-    const status = await setup().svc.status();
-    expect(status).toMatchObject({ connected: false, keyHint: null, ready: { database: true, masterKey: true } });
+  it('reports not connected when nothing is stored, with what the exchange needs', async () => {
+    const status = await setup().svc.status('binance');
+    expect(status).toMatchObject({ exchange: 'binance', connected: false, keyHint: null, ordersEnabled: true, available: true, needsPassphrase: false, ready: { database: true, masterKey: true } });
+    expect(await setup().svc.status('kucoin')).toMatchObject({ needsPassphrase: true, available: true, ordersEnabled: false });
+    expect(await setup().svc.status('okx')).toMatchObject({ available: false });
+  });
+
+  it('lists all four exchanges', async () => {
+    const all = await setup().svc.statusAll();
+    expect(all.map((s) => s.exchange)).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
   });
 
   it('reports readiness flags without touching the DB when it is down', async () => {
     const { svc, repo } = setup({ dbReady: false, vault: null });
-    expect(await svc.status()).toMatchObject({ connected: false, ready: { database: false, masterKey: false } });
+    expect(await svc.status('binance')).toMatchObject({ connected: false, ready: { database: false, masterKey: false } });
     expect(repo.get).not.toHaveBeenCalled();
   });
 
-  it('onModuleInit loads stored credentials into the strategy', async () => {
+  it('onModuleInit loads every stored exchange into its venue, including the passphrase', async () => {
     const a = setup();
-    await a.svc.connect(KEY, SECRET, null);
-    // Fresh strategy, same repo + vault: simulates a process restart.
-    const strategy = { isConfigured: false, configure: jest.fn(), disconnect: jest.fn() };
-    const svc2 = new CredentialsService(a.repo as never, a.validator as never, strategy as never, a.audit as never, { isReady: true } as never, a.vault);
+    await a.svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null);
+    await a.svc.connect('kucoin', { apiKey: KC_KEY, apiSecret: KC_SECRET, passphrase: 'pp', tradeOnlyConfirmed: true }, null);
+    // Fresh venues, same repo and vault: simulates a process restart.
+    const binance = venueDouble('binance', 'Binance');
+    const kucoin = venueDouble('kucoin', 'KuCoin');
+    const registry = new VenueRegistry([binance as never, kucoin as never], ['binance']);
+    const svc2 = new CredentialsService(a.repo as never, a.validator as never, registry as never, a.audit as never, { isReady: true } as never, a.vault);
     await svc2.onModuleInit();
-    expect(strategy.configure).toHaveBeenCalledWith(KEY, SECRET);
+    expect(binance.configureCredentials).toHaveBeenCalledWith({ apiKey: KEY, apiSecret: SECRET, passphrase: undefined });
+    expect(kucoin.configureCredentials).toHaveBeenCalledWith({ apiKey: KC_KEY, apiSecret: KC_SECRET, passphrase: 'pp' });
   });
 
   it('onModuleInit refuses credentials encrypted with a different master key', async () => {
     const a = setup();
-    await a.svc.connect(KEY, SECRET, null);
-    const strategy = { isConfigured: false, configure: jest.fn(), disconnect: jest.fn() };
-    const svc2 = new CredentialsService(a.repo as never, a.validator as never, strategy as never, a.audit as never, { isReady: true } as never, vault());
+    await a.svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null);
+    const binance = venueDouble('binance', 'Binance');
+    const registry = new VenueRegistry([binance as never], ['binance']);
+    const svc2 = new CredentialsService(a.repo as never, a.validator as never, registry as never, a.audit as never, { isReady: true } as never, vault());
     await svc2.onModuleInit();
-    expect(strategy.configure).not.toHaveBeenCalled();
+    expect(binance.configureCredentials).not.toHaveBeenCalled();
   });
 
   it('onModuleInit does nothing (and does not throw) without a vault or database', async () => {
@@ -138,12 +239,26 @@ describe('CredentialsService status / boot / disconnect', () => {
     expect(repo.get).not.toHaveBeenCalled();
   });
 
-  it('disconnect deletes the row, clears the strategy and audits', async () => {
-    const { svc, repo, strategy, audit } = setup();
-    await svc.connect(KEY, SECRET, null);
-    const status = await svc.disconnect('203.0.113.9');
+  it('one exchange that fails to load does not stop the others', async () => {
+    const a = setup();
+    await a.svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null);
+    await a.svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, null);
+    a.rows.get('mexc')!.apiKeyEnc = Buffer.from('corrupted-bytes-corrupted-bytes-corrupted');
+    const binance = venueDouble('binance', 'Binance');
+    const mexc = venueDouble('mexc', 'MEXC');
+    const registry = new VenueRegistry([binance as never, mexc as never], ['binance']);
+    const svc2 = new CredentialsService(a.repo as never, a.validator as never, registry as never, a.audit as never, { isReady: true } as never, a.vault);
+    await svc2.onModuleInit();
+    expect(binance.configureCredentials).toHaveBeenCalled();
+    expect(mexc.configureCredentials).not.toHaveBeenCalled();
+  });
+
+  it('disconnect deletes the row, clears the venue and audits', async () => {
+    const { svc, repo, binance, audit } = setup();
+    await svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null);
+    const status = await svc.disconnect('binance', '203.0.113.9');
     expect(repo.delete).toHaveBeenCalledWith('binance');
-    expect(strategy.disconnect).toHaveBeenCalled();
+    expect(binance.clearCredentials).toHaveBeenCalled();
     expect(status.connected).toBe(false);
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'settings.exchange.disconnect' }));
   });

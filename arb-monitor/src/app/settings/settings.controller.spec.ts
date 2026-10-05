@@ -1,4 +1,4 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseUnavailableError } from '../database/database.service';
 import { LimitsValidationError } from './limits';
 import { SettingsController } from './settings.controller';
@@ -7,7 +7,8 @@ const req = { headers: { 'x-real-ip': '203.0.113.9' } };
 
 function make() {
   const credentials = {
-    status: jest.fn(),
+    status: jest.fn(async () => ({ exchange: 'binance' })),
+    statusAll: jest.fn(async () => []),
     connect: jest.fn(async () => ({ connected: true })),
     disconnect: jest.fn(async () => ({ connected: false })),
   };
@@ -35,7 +36,45 @@ describe('SettingsController', () => {
   it('passes key, secret and the real client IP to the service', async () => {
     const { c, credentials } = make();
     await c.connect({ apiKey: 'k', apiSecret: 's' }, req);
-    expect(credentials.connect).toHaveBeenCalledWith('k', 's', '203.0.113.9');
+    expect(credentials.connect).toHaveBeenCalledWith('binance', { apiKey: 'k', apiSecret: 's' }, '203.0.113.9');
+  });
+
+  it('lists every exchange and reads one by id', async () => {
+    const { c, credentials } = make();
+    await c.allExchanges();
+    expect(credentials.statusAll).toHaveBeenCalled();
+    await c.oneExchange('mexc');
+    expect(credentials.status).toHaveBeenCalledWith('mexc');
+  });
+
+  it('connects a named exchange with its passphrase and confirmation, and the real client IP', async () => {
+    const { c, credentials } = make();
+    await c.connectExchange('kucoin', { apiKey: 'k', apiSecret: 's', passphrase: 'p', tradeOnlyConfirmed: true }, req);
+    expect(credentials.connect).toHaveBeenCalledWith(
+      'kucoin',
+      { apiKey: 'k', apiSecret: 's', passphrase: 'p', tradeOnlyConfirmed: true },
+      '203.0.113.9',
+    );
+  });
+
+  it('refuses a base URL on every connect route', () => {
+    const { c, credentials } = make();
+    expect(() => c.connectExchange('mexc', { apiKey: 'a', apiSecret: 'b', baseUrl: 'https://evil.example' }, req)).toThrow(BadRequestException);
+    expect(credentials.connect).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for an exchange id it does not know, on every route', () => {
+    const { c, credentials } = make();
+    expect(() => c.oneExchange('coinbase')).toThrow(NotFoundException);
+    expect(() => c.connectExchange('coinbase', { apiKey: 'a', apiSecret: 'b' }, req)).toThrow(NotFoundException);
+    expect(() => c.disconnectExchange('coinbase', req)).toThrow(NotFoundException);
+    expect(credentials.connect).not.toHaveBeenCalled();
+  });
+
+  it('disconnects a named exchange', async () => {
+    const { c, credentials } = make();
+    await c.disconnectExchange('okx', req);
+    expect(credentials.disconnect).toHaveBeenCalledWith('okx', '203.0.113.9');
   });
 
   it('turns limit validation errors into 400 and audits the change on success', async () => {
