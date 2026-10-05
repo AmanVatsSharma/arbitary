@@ -162,3 +162,23 @@
 .rowValue:global(.sell) {
   color: var(--sell);
 }
+
+/* Exchange picker above the ticket: the control, and one quiet line saying why an exchange is greyed out. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.pickerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.pickerNote {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}

@@ -58,3 +58,14 @@ describe('checkTicket', () => {
     expect(checkTicket(t(), ctx({ referencePrice: null })).notionalUsd).toBeNull();
   });
 });
+
+describe('checkTicket names the chosen exchange', () => {
+  it('says which exchange to connect', () => {
+    expect(checkTicket(t(), ctx({ connected: false, exchangeLabel: 'OKX' })).problems.join(' ')).toMatch(/Connect OKX in Settings first/);
+  });
+
+  it('says whose live price it is waiting for', () => {
+    const r = checkTicket(t({ symbol: 'BTCUSDT' }), ctx({ referencePrice: null, exchangeLabel: 'KuCoin' }));
+    expect(r.problems.join(' ')).toMatch(/fresh live KuCoin price/);
+  });
+});

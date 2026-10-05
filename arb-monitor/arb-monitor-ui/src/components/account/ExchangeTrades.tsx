@@ -9,7 +9,7 @@ import { ListChecks } from '../ui/icons';
 import table from '../ui/table.module.css';
 import styles from './account.module.css';
 
-/** Trades executed on the connected Binance account, as Binance reports them. */
+/** Trades executed on the connected Binance account, as Binance reports them (other exchanges: see Trade, Fills). */
 export function ExchangeTrades({ resource }: { resource: Resource<MyTrade[]> }) {
   const { data, loading, error } = resource;
 

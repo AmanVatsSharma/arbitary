@@ -10,10 +10,12 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="Connect your exchange accounts and set the limits every order must respect." />
-      <div className={styles.stack}>
+      <div className={styles.exchangeGrid}>
         {(EXCHANGE_ORDER as ExchangeType[]).map((exchange) => (
           <ExchangeConnection key={exchange} exchange={exchange} />
         ))}
+      </div>
+      <div className={styles.stack}>
         <OrderLimits />
         <RecentChanges />
       </div>

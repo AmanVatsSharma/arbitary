@@ -18,10 +18,12 @@ export interface TicketContext {
   limits: TicketLimits | null;
   /** Notional already accepted today, or null when unknown. */
   spentTodayUsd: number | null;
-  /** Live Binance best ask (buy) / bid (sell) for the tracked symbol, or null. */
+  /** Live best ask (buy) / bid (sell) of the chosen exchange for the tracked symbol, or null. */
   referencePrice: number | null;
   trackedSymbol: string | null;
   connected: boolean;
+  /** The exchange's display name for messages; Binance when omitted. */
+  exchangeLabel?: string;
 }
 
 export interface TicketCheck {
@@ -48,7 +50,8 @@ export function checkTicket(input: TicketInput, ctx: TicketContext): TicketCheck
   const problems: string[] = [];
   const warnings: string[] = [];
 
-  if (!ctx.connected) problems.push('Connect Binance in Settings first.');
+  const label = ctx.exchangeLabel ?? 'Binance';
+  if (!ctx.connected) problems.push(`Connect ${label} in Settings first.`);
 
   const size = positive(input.sizeText);
   if (size === null) problems.push('Enter a size greater than zero.');
@@ -92,7 +95,7 @@ export function checkTicket(input: TicketInput, ctx: TicketContext): TicketCheck
   // be shown what they are approving, so this blocks review instead of just warning.
   const symbolHasLivePrice = input.symbol === ctx.trackedSymbol;
   if (notionalUsd === null && size !== null && input.type === 'market' && symbolHasLivePrice) {
-    problems.push('Waiting for a fresh live Binance price to estimate this order.');
+    problems.push(`Waiting for a fresh live ${label} price to estimate this order.`);
   }
 
   return { ok: problems.length === 0, size, price, notionalUsd, problems, warnings };

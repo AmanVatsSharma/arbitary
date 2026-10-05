@@ -1,15 +1,17 @@
 'use client';
 
 import { useReducer, useRef, useState } from 'react';
+import type { ExchangeType } from '@arb-monitor/shared-types';
 import type { PortfolioSummary } from '../../hooks/useAccount';
 import type { OrderLimits } from '../../hooks/useLimits';
 import { useNow } from '../../hooks/useNow';
 import type { Usage } from '../../hooks/useUsage';
 import { ApiError, apiFetch } from '../../lib/api';
 import { describeError, isOutcomeUncertain } from '../../lib/error-messages';
+import { exchangeLabel } from '../../lib/exchange-meta';
 import { fmtDecimal, fmtMoney, fmtPrice } from '../../lib/format';
 import { checkTicket } from '../../lib/order-math';
-import { binanceReferencePrice } from '../../lib/reference-price';
+import { referencePrice } from '../../lib/reference-price';
 import { useDashboardState } from '../../lib/stream-store';
 import { flowReducer, initialFlow, type PlacedOrder } from '../../lib/ticket-flow';
 import { pushToast } from '../../lib/toast-store';
@@ -29,8 +31,12 @@ const TYPES = [
 ] as const;
 
 export interface OrderTicketProps {
+  /** The exchange this ticket places orders on. */
+  exchange: ExchangeType;
   /** null while the connection status is still loading. */
   connected: boolean | null;
+  /** Whether the server has orders switched on for this exchange; null while loading. */
+  ordersEnabled: boolean | null;
   limits: OrderLimits | null;
   usage: Usage | null;
   account: PortfolioSummary | null;
@@ -38,7 +44,8 @@ export interface OrderTicketProps {
   onPlaced: () => void;
 }
 
-export function OrderTicket({ connected, limits, usage, account, onPlaced }: OrderTicketProps) {
+export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage, account, onPlaced }: OrderTicketProps) {
+  const label = exchangeLabel(exchange);
   const quotes = useDashboardState((s) => s.quotes);
   const arbBaseSymbol = useDashboardState((s) => s.arbBaseSymbol);
   const now = useNow();
@@ -61,7 +68,7 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
       : (allowed[0] ?? '');
   const baseAsset = symbol.replace(/USDT$/, '');
 
-  const reference = binanceReferencePrice(quotes, side, now);
+  const reference = referencePrice(quotes, exchange, side, now);
   const check = checkTicket(
     { side, type, symbol, sizeText, priceText },
     {
@@ -69,7 +76,8 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
       spentTodayUsd: usage ? usage.spentTodayUsd : null,
       referencePrice: reference ? reference.price : null,
       trackedSymbol,
-      connected: connected === true,
+      connected: connected === true && ordersEnabled === true,
+      exchangeLabel: label,
     },
   );
   const problems = [
@@ -79,13 +87,14 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
   ];
   const canReview = problems.length === 0 && symbol !== '' && check.size !== null;
 
-  const binance = account?.byExchange.find((b) => b.exchange === 'binance');
+  const current = account?.byExchange.find((b) => b.exchange === exchange);
   const spendAsset = side === 'buy' ? 'USDT' : baseAsset;
-  const available = binance?.balances[spendAsset]?.free;
+  const available = current?.balances[spendAsset]?.free;
 
   function openReview() {
     if (!canReview || check.size === null) return;
     setReviewed({
+      exchange,
       symbol,
       side,
       type,
@@ -107,7 +116,7 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
     inFlight.current = true;
     dispatch({ type: 'confirm' });
     const payload = {
-      exchange: 'binance',
+      exchange: reviewed.exchange,
       symbol: reviewed.symbol,
       side: reviewed.side,
       type: reviewed.type,
@@ -119,7 +128,7 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
       dispatch({ type: 'succeeded', order });
       setSizeText('');
       setPriceText('');
-      pushToast({ kind: 'success', title: 'Order accepted by Binance' });
+      pushToast({ kind: 'success', title: `Order accepted by ${exchangeLabel(reviewed.exchange)}` });
     } catch (e) {
       const error = e instanceof ApiError ? e : new ApiError(0, 'network_error', 'Could not reach the server.');
       dispatch({ type: 'failed', error });
@@ -129,7 +138,7 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
         {
           kind: uncertain ? 'warning' : shown.severity,
           title: uncertain ? 'Order status unknown' : shown.title,
-          detail: uncertain ? 'Check Binance before placing another order.' : shown.detail,
+          detail: uncertain ? `Check ${exchangeLabel(reviewed.exchange)} before placing another order.` : shown.detail,
         },
         uncertain ? 0 : 6000,
       );
@@ -158,13 +167,21 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
     body = (
       <EmptyState
         icon={Plug}
-        title="Connect Binance to trade"
-        detail="Add your Binance API key in Settings. Orders are sent to your own account."
+        title={`Connect ${label} to trade`}
+        detail={`Add your ${label} API key in Settings. Orders are sent to your own ${label} account.`}
         action={{ label: 'Open Settings', href: '/settings' }}
       />
     );
+  } else if (ordersEnabled === false) {
+    body = (
+      <EmptyState
+        icon={Plug}
+        title={`Orders on ${label} are switched off`}
+        detail={`Your ${label} balances can be read, but the server owner has not switched on orders for ${label} yet.`}
+      />
+    );
   } else if (flow.step === 'result') {
-    body = <OrderResult flow={flow} onReset={resetFlow} />;
+    body = <OrderResult exchange={exchange} flow={flow} onReset={resetFlow} />;
   } else {
     body = (
       <form
@@ -233,7 +250,7 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
             </span>
           </div>
           <div className={styles.row}>
-            <span className={styles.rowLabel}>{side === 'buy' ? 'Binance best ask' : 'Binance best bid'}</span>
+            <span className={styles.rowLabel}>{side === 'buy' ? `${label} best ask` : `${label} best bid`}</span>
             <span className={`${styles.rowValue} num`}>
               {reference
                 ? `${fmtPrice(reference.price)} (${Math.round(reference.ageMs / 1000)}s old)`
@@ -295,7 +312,7 @@ export function OrderTicket({ connected, limits, usage, account, onPlaced }: Ord
 
   return (
     <>
-      <Panel title="Order ticket" actions={<Badge tone="warn">Real order, Binance</Badge>}>
+      <Panel title="Order ticket" actions={<Badge tone="warn">{`Real order, ${label}`}</Badge>}>
         {body}
       </Panel>
       <ReviewDialog

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ExchangeType } from '@arb-monitor/shared-types';
+import { exchangeLabel } from '../../lib/exchange-meta';
 import { fmtDecimal, fmtMoney } from '../../lib/format';
 import { Button, Dialog } from '../ui';
 import { TriangleAlert } from '../ui/icons';
@@ -7,6 +9,7 @@ import styles from './trade.module.css';
 
 /** What the user is shown, and what is sent, are the same frozen values captured when review opened. */
 export interface ReviewedOrder {
+  exchange: ExchangeType;
   symbol: string;
   side: 'buy' | 'sell';
   type: 'market' | 'limit';
@@ -49,6 +52,10 @@ export function ReviewDialog({
         <>
           <div className={styles.reviewRows}>
             <div className={styles.row}>
+              <span className={styles.rowLabel}>Exchange</span>
+              <span className={styles.rowValue}>{exchangeLabel(order.exchange)}</span>
+            </div>
+            <div className={styles.row}>
               <span className={styles.rowLabel}>Symbol</span>
               <span className={`${styles.rowValue} num`}>{order.symbol}</span>
             </div>
@@ -81,12 +88,11 @@ export function ReviewDialog({
           </div>
           <div className={styles.notice} role="note">
             <TriangleAlert size={16} aria-hidden />
-            <span>This is a real order on Binance. It will use your Binance account balance and cannot be undone.</span>
+            <span>{`This is a real order on ${exchangeLabel(order.exchange)}. It will use your ${exchangeLabel(order.exchange)} account balance and cannot be undone.`}</span>
           </div>
           {order.type === 'market' && (
             <p className={styles.fineprint}>
-              The estimate uses the live Binance price when this review opened. A market order fills at the price
-              Binance has when it receives the order.
+              {`The estimate uses the live ${exchangeLabel(order.exchange)} price when this review opened. A market order fills at the price ${exchangeLabel(order.exchange)} has when it receives the order.`}
             </p>
           )}
         </>

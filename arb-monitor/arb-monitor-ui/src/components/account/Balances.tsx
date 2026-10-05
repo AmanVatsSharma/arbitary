@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import type { ExchangeType } from '@arb-monitor/shared-types';
 import type { PortfolioSummary } from '../../hooks/useAccount';
 import { buildBalanceRows, UNVALUED_LABEL, type BalanceRow } from '../../lib/balances';
 import { describeError } from '../../lib/error-messages';
@@ -25,11 +26,11 @@ function Row({ row }: { row: BalanceRow }) {
   );
 }
 
-export function Balances({ resource }: { resource: Resource<PortfolioSummary> }) {
+export function Balances({ resource, exchange }: { resource: Resource<PortfolioSummary>; exchange: ExchangeType }) {
   const [showSmall, setShowSmall] = useState(false);
   const { data, loading, error } = resource;
-  const binance = data?.byExchange.find((b) => b.exchange === 'binance');
-  const { rows, dust } = buildBalanceRows(binance?.balances ?? {}, binance?.unvaluedAssets ?? []);
+  const current = data?.byExchange.find((b) => b.exchange === exchange);
+  const { rows, dust } = buildBalanceRows(current?.balances ?? {}, current?.unvaluedAssets ?? []);
 
   return (
     <Panel title="Balances" flush>

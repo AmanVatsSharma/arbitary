@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useExchangeStatus } from '../../hooks/useExchangeStatus';
-import { agoLabel } from '../../lib/format';
+import { useExchangeStatuses } from '../../hooks/useExchangeStatus';
 import { useDashboardState } from '../../lib/stream-store';
 import { Badge, Skeleton, StatusDot, type Tone } from '../ui';
 import { KeyRound, TriangleAlert } from '../ui/icons';
@@ -49,9 +48,9 @@ function FeedChip() {
   );
 }
 
-/** Always shows which key is connected, so the owner notices if someone replaced it. */
-function KeyChip() {
-  const { data, error, loading } = useExchangeStatus();
+/** Always shows which keys are connected, exchange by exchange, so the owner notices if one is replaced. */
+function KeyChips() {
+  const { data, error, loading } = useExchangeStatuses();
 
   if (!data) {
     if (loading) return <Skeleton width={150} height={22} />;
@@ -63,7 +62,8 @@ function KeyChip() {
       </Link>
     );
   }
-  if (!data.ready.masterKey || !data.ready.database) {
+  const first = data[0];
+  if (first && (!first.ready.masterKey || !first.ready.database)) {
     return (
       <Link href="/settings" className={styles.chipLink}>
         <Badge tone="warn" icon={TriangleAlert}>
@@ -72,22 +72,27 @@ function KeyChip() {
       </Link>
     );
   }
-  if (!data.connected) {
+  const connected = data.filter((s) => s.connected);
+  if (connected.length === 0) {
     return (
       <Link href="/settings" className={styles.chipLink}>
         <Badge tone="warn" icon={TriangleAlert}>
-          Binance not connected
+          No exchange connected
         </Badge>
       </Link>
     );
   }
-  const verified = data.verifiedAt ? Date.parse(data.verifiedAt) : NaN;
   return (
     <Link href="/settings" className={styles.chipLink}>
-      <Badge icon={KeyRound}>
-        <span className="num">{`…${data.keyHint ?? ''}`}</span>
-        {Number.isFinite(verified) && <span className={styles.chipMuted}>Verified {agoLabel(verified)}</span>}
-      </Badge>
+      <span className={styles.chipGroup}>
+        {connected.map((s) => (
+          <Badge key={s.exchange} icon={KeyRound} tone={s.ordersEnabled ? undefined : 'neutral'}>
+            <span title={s.ordersEnabled ? undefined : 'Orders are switched off on this server'}>
+              {s.label} <span className="num">{`…${s.keyHint ?? ''}`}</span>
+            </span>
+          </Badge>
+        ))}
+      </span>
     </Link>
   );
 }
@@ -100,7 +105,7 @@ export function TopBar() {
       </span>
       <div className={styles.topbarRight}>
         <FeedChip />
-        <KeyChip />
+        <KeyChips />
       </div>
     </header>
   );

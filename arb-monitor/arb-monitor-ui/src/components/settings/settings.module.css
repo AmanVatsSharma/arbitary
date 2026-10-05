@@ -144,3 +144,13 @@
   margin-top: 3px;
   accent-color: var(--accent);
 }
+
+/* The exchange cards sit side by side when the screen is wide enough, instead of one long column. */
+.exchangeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 16px;
+  align-items: start;
+  max-width: 1240px;
+  margin-bottom: 16px;
+}

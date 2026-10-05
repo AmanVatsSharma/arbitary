@@ -30,3 +30,8 @@
   padding: 8px;
   border-top: 1px solid var(--border-subtle);
 }
+
+/* Exchange selector above the account figures. */
+.picker {
+  margin-bottom: 16px;
+}

@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import type { OpenOrder } from '../../hooks/useOpenOrders';
 import { apiFetch } from '../../lib/api';
+import type { ExchangeType } from '@arb-monitor/shared-types';
 import { describeError, type UserFacingError } from '../../lib/error-messages';
+import { exchangeLabel } from '../../lib/exchange-meta';
 import { fmtDecimal, fmtPrice, fmtUtcDateTime } from '../../lib/format';
 import { statusLabel, statusTone } from '../../lib/order-status';
 import type { Resource } from '../../lib/use-resource';
@@ -13,12 +15,14 @@ import { ListChecks, Plug, X } from '../ui/icons';
 import table from '../ui/table.module.css';
 import styles from './trade.module.css';
 
-/** Renders what Binance reports as open. There is no local order list, so nothing can drift or duplicate. */
+/** Renders what the exchange reports as open. There is no local order list, so nothing can drift or duplicate. */
 export function OpenOrders({
+  exchange,
   connected,
   resource,
   onChanged,
 }: {
+  exchange: ExchangeType;
   connected: boolean | null;
   resource: Resource<OpenOrder[]>;
   onChanged: () => void;
@@ -32,7 +36,7 @@ export function OpenOrders({
     setCancelling(true);
     setError(null);
     try {
-      await apiFetch(`/api/trades/cancel/${encodeURIComponent(target.id)}`, { method: 'POST' });
+      await apiFetch(`/api/trades/cancel/${encodeURIComponent(target.id)}?exchange=${exchange}`, { method: 'POST' });
       setTarget(null);
       pushToast({ kind: 'success', title: 'Order cancelled' });
       onChanged();
@@ -50,7 +54,7 @@ export function OpenOrders({
       {connected === false ? (
         <EmptyState
           icon={Plug}
-          title="Binance is not connected"
+          title={`${exchangeLabel(exchange)} is not connected`}
           detail="Open orders appear here once your API key is connected."
           action={{ label: 'Open Settings', href: '/settings' }}
         />
@@ -144,7 +148,7 @@ export function OpenOrders({
         {target && (
           <p>
             {target.side === 'buy' ? 'Buy' : 'Sell'} <span className="num">{fmtDecimal(target.size)}</span>{' '}
-            {target.symbol ?? ''} ({target.type}) will be cancelled on Binance. Any part that already filled stays filled.
+            {target.symbol ?? ''} ({target.type}) will be cancelled on {exchangeLabel(exchange)}. Any part that already filled stays filled.
           </p>
         )}
         {error && (
