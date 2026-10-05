@@ -1,7 +1,9 @@
 'use client';
 
+import type { ExchangeType } from '@arb-monitor/shared-types';
 import { apiFetch } from '../lib/api';
 import { useResource } from '../lib/use-resource';
+import { useRefreshOnChange } from './useRefreshOnChange';
 
 export interface OpenOrder {
   id: string;
@@ -15,6 +17,12 @@ export interface OpenOrder {
   createdAt: string;
 }
 
-/** Open orders straight from Binance. There is no client-side order store to drift out of sync. */
-export const useOpenOrders = (enabled = true) =>
-  useResource<OpenOrder[]>((signal) => apiFetch('/api/trades/orders', { signal }), { intervalMs: 5_000, enabled });
+/** Open orders straight from the exchange. There is no client-side order store to drift out of sync. */
+export function useOpenOrders(enabled = true, exchange: ExchangeType = 'binance') {
+  const resource = useResource<OpenOrder[]>(
+    (signal) => apiFetch(`/api/trades/orders?exchange=${exchange}`, { signal }),
+    { intervalMs: 5_000, enabled },
+  );
+  useRefreshOnChange(resource, exchange);
+  return resource;
+}

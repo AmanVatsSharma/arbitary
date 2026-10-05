@@ -4,10 +4,16 @@ import { describeError, isOutcomeUncertain } from './error-messages';
 const err = (code: string, message = 'm', violations: string[] = []) => new ApiError(422, code, message, violations);
 
 describe('describeError', () => {
-  it('sends the user to Settings when Binance is not connected', () => {
-    const d = describeError(err('exchange_not_connected'));
-    expect(d.title).toBe('Binance is not connected');
+  it('sends the user to Settings and names the exchange that is not connected', () => {
+    const d = describeError(err('exchange_not_connected', 'Connect OKX in Settings before placing orders.'));
+    expect(d.title).toBe('OKX is not connected');
+    expect(d.detail).toBe('Connect OKX in Settings before placing orders.');
     expect(d.action).toEqual({ label: 'Open Settings', href: '/settings' });
+  });
+  it('still gives a usable message when the server does not name the exchange', () => {
+    const d = describeError(err('exchange_not_connected'));
+    expect(d.title).toBe('The exchange is not connected');
+    expect(d.detail).toBe('Connect your API keys in Settings to trade.');
   });
   it('lists the violated limits', () => {
     const d = describeError(err('order_limits_exceeded', 'ignored', ['over per-order', 'over daily']));
@@ -20,7 +26,7 @@ describe('describeError', () => {
     expect(d.detail).toMatch(/may or may not have been placed/);
   });
   it.each([
-    ['exchange_rejected', 'Binance rejected the order'],
+    ['exchange_rejected', 'The exchange rejected the order'],
     ['withdrawals_enabled', 'This key can withdraw funds'],
     ['cannot_trade', 'This key cannot trade'],
     ['binance_rejected', 'Binance rejected the key'],
@@ -29,6 +35,11 @@ describe('describeError', () => {
     ['master_key_missing', 'Key storage is not configured'],
     ['network_error', 'Network error'],
     ['busy', 'Service busy'],
+    ['exchange_not_enabled', 'Orders are switched off'],
+    ['confirm_trade_only', 'Confirmation needed'],
+    ['key_rejected', 'The exchange rejected the key'],
+    ['exchange_unreachable', 'Exchange is unreachable'],
+    ['symbol_unsupported', 'Invalid order'],
     ['exchange_not_supported', 'Invalid order'],
     ['symbol_required', 'Invalid order'],
     ['invalid_limits', 'Invalid input'],

@@ -1,22 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import type { ChartSeries, FollowParams, FollowStudy, LeadLagOverview } from '@arb-monitor/shared-types';
 import { apiFetch } from '../lib/api';
 import { Resource, useResource } from '../lib/use-resource';
-
-/** Re-fetch right away when a control changes (the polling interval alone would lag behind the click). */
-function useRefreshOnChange(resource: Resource<unknown>, key: string): void {
-  const first = useRef(true);
-  const refresh = resource.refresh;
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    void refresh();
-  }, [key, refresh]);
-}
+import { useRefreshOnChange } from './useRefreshOnChange';
 
 /** Who leads, how sure we are, and feed health. Read-only public market analytics. */
 export function useLeadLagOverview(windowSec: number, binMs: number): Resource<LeadLagOverview> {

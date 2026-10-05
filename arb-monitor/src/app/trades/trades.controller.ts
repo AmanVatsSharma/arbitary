@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Req } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, Req } from '@nestjs/common';
 import type { PlaceOrderRequest, Order, TradeReport, SessionStats } from '@arb-monitor/shared-types';
 import { DatabaseService } from '../database/database.service';
 import { dailyWindowStart } from '../execution/daily-window';
@@ -22,13 +22,18 @@ export class TradesController {
   }
 
   @Post('cancel/:orderId')
-  async cancelOrder(@Param('orderId') orderId: string, @Req() http: RequestLike): Promise<Order | null> {
-    return this.execution.cancelOrder(orderId, { ip: clientIp(http) });
+  async cancelOrder(
+    @Param('orderId') orderId: string,
+    @Req() http: RequestLike,
+    @Query('exchange') exchange?: string,
+  ): Promise<Order | null> {
+    return this.execution.cancelOrder(orderId, { ip: clientIp(http) }, exchange);
   }
 
+  /** Open orders of one exchange (?exchange=okx; Binance by default). */
   @Get('orders')
-  async getOrders(): Promise<Order[]> {
-    return this.execution.getOpenOrders();
+  async getOrders(@Query('exchange') exchange?: string): Promise<Order[]> {
+    return this.execution.getOpenOrders(exchange);
   }
 
   /** Returns actual fill history from the execution layer. */

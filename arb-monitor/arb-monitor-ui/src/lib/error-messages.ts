@@ -8,7 +8,7 @@ export interface UserFacingError {
 }
 
 const TITLES: Record<string, string> = {
-  exchange_rejected: 'Binance rejected the order',
+  exchange_rejected: 'The exchange rejected the order',
   withdrawals_enabled: 'This key can withdraw funds',
   cannot_trade: 'This key cannot trade',
   binance_rejected: 'Binance rejected the key',
@@ -17,6 +17,13 @@ const TITLES: Record<string, string> = {
   master_key_missing: 'Key storage is not configured',
   network_error: 'Network error',
   busy: 'Service busy',
+  exchange_not_enabled: 'Orders are switched off',
+  exchange_not_available: 'Not available yet',
+  unknown_exchange: 'Unknown exchange',
+  confirm_trade_only: 'Confirmation needed',
+  key_rejected: 'The exchange rejected the key',
+  exchange_unreachable: 'Exchange is unreachable',
+  symbol_unsupported: 'Invalid order',
   exchange_not_supported: 'Invalid order',
   symbol_required: 'Invalid order',
   symbol_invalid: 'Invalid order',
@@ -48,9 +55,12 @@ export function describeError(err: unknown): UserFacingError {
     return { title: 'Something went wrong', detail: 'An unexpected error occurred. Please try again.', severity: 'error' };
   }
   if (err.code === 'exchange_not_connected') {
+    // The server names the exchange: "Connect OKX in Settings before placing orders."
+    const named = /Connect (.+?) in Settings/.exec(err.message);
+    const label = named ? named[1] : 'The exchange';
     return {
-      title: 'Binance is not connected',
-      detail: 'Connect your Binance API keys to trade.',
+      title: `${label} is not connected`,
+      detail: named ? err.message : 'Connect your API keys in Settings to trade.',
       severity: 'error',
       action: { label: 'Open Settings', href: '/settings' },
     };
