@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ExecutionResult, ExecutionStrategy, Order, OrderSide, ExchangeType } from '@arb-monitor/shared-types';
 import { BINANCE_BASE_URL } from './binance-constants';
 import { buildSignedQuery } from './binance-signing';
-import { classifyHttpError, type ExchangeVenue, type OutcomeClass } from './venues/venue';
+import { classifyHttpError, type ExchangeVenue, type OutcomeClass, type VenueCredentials } from './venues/venue';
 import { WsEventsGateway } from './ws-events.gateway';
 
 /**
@@ -51,6 +51,14 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
 
   get isConfigured(): boolean {
     return this.configured;
+  }
+
+  configureCredentials(c: VenueCredentials): void {
+    this.configure(c.apiKey, c.apiSecret);
+  }
+
+  clearCredentials(): void {
+    this.disconnect();
   }
 
   classifyError(err: unknown): OutcomeClass {

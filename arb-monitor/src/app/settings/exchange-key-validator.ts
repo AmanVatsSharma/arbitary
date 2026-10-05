@@ -13,11 +13,8 @@ export class KeyValidationError extends Error {
   }
 }
 
-export interface KeyPermissions {
-  spotTrading: boolean;
-  withdrawalsEnabled: boolean;
-  ipRestricted: boolean;
-}
+export type { KeyPermissions } from '../execution/venues/venue';
+import type { KeyPermissions } from '../execution/venues/venue';
 
 type FetchFn = (
   url: string,

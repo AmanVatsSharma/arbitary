@@ -1,5 +1,5 @@
 import { parseEnabledVenues } from './enabled-venues';
-import { classifyHttpError } from './venue';
+import { classifyHttpError, classifyVenueError, OrderNotSentError } from './venue';
 import { VenueRegistry } from './venue-registry';
 
 describe('parseEnabledVenues', () => {
@@ -49,5 +49,17 @@ describe('VenueRegistry', () => {
     const r = new VenueRegistry([venue('binance')], ['binance', 'okx']);
     expect(r.isEnabled('okx')).toBe(true);
     expect(r.get('okx')).toBeUndefined();
+  });
+});
+
+describe('classifyVenueError', () => {
+  it('an order that was never sent is definitive, so it never counts toward the daily limit', () => {
+    expect(classifyVenueError(new OrderNotSentError('size below the exchange minimum'))).toBe('definitive');
+  });
+
+  it('otherwise follows the HTTP rule', () => {
+    expect(classifyVenueError(new Error('MEXC POST /api/v3/order -> HTTP 400: {"code":30002}'))).toBe('definitive');
+    expect(classifyVenueError(new Error('This operation was aborted'))).toBe('unconfirmed');
+    expect(classifyVenueError('boom')).toBe('unconfirmed');
   });
 });
