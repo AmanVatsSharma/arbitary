@@ -123,6 +123,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
       );
 
+      ALTER TABLE arb_credentials ADD COLUMN IF NOT EXISTS api_passphrase_enc BYTEA;
+
       CREATE TABLE IF NOT EXISTS arb_settings (
         key        TEXT PRIMARY KEY,
         value      JSONB NOT NULL,
