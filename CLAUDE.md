@@ -166,6 +166,7 @@ Baseline (2026-10-06): **56 suites, 523 tests, all passing** (38 backend suites 
 
 **Tooling notes.**
 - The UI is now buildable from a fresh checkout (the old "scratch dir outside the repo" workaround is retired): `arb-monitor-ui/package.json` declares `next@15.5.27`, `react@^19`, `typescript@~5.9` (not 6), `lucide-react` and the two `@fontsource-variable` fonts. `next.config.mjs` sets `output: 'standalone'`, `experimental.externalDir` (so it compiles `../shared-types/src` in place), `outputFileTracingRoot` = the UI folder itself (so `.next/standalone/server.js` is flat, matching the server's pm2 `script`; tracing from the parent would nest it under `arb-monitor-ui/`), and excludes the platform-specific `sharp`/`@img` binaries from the bundle, so a Windows build no longer ships Windows binaries. `eslint.ignoreDuringBuilds` is on and there is no UI lint setup yet.
+- **Never run `npm run build` while `npm run dev` is running in `arb-monitor-ui/`:** both write `.next/`, and the dev server then answers 500 "Cannot find module". Stop the dev server by PID (confirm its command line is this project's `next/dist/server/lib/start-server.js`), delete the git-ignored `.next/`, and start it again.
 - `dotenv` was previously undeclared and crash-looped the server API (`Cannot find module 'dotenv/config'`); it is now declared in `package.json` (`^16.4.7`). The lockfile was updated with `--package-lock-only`.
 
 ## Architecture Overview

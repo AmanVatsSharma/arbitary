@@ -1,4 +1,36 @@
 /* Simple view of the Lead-Lag page. Tokens only; green/red come from Kpi tones. */
+
+/*
+ * Layouts follow the width of the content area, not of the screen: the sidebar and page padding take
+ * a different share on a laptop than on a wide monitor, so a container query is the honest measure.
+ */
+.root {
+  container-type: inline-size;
+}
+
+/* The chart and the answer to "would it make money" side by side, so both fit one screen. */
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@container (min-width: 900px) {
+  .desk {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+}
+
+.timingNote {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .sentence {
   margin: 10px 0 0;
   max-width: 62ch;
@@ -29,20 +61,32 @@
   font-weight: 500;
 }
 
+/* The tiles sit one under another in a narrow column and three across when there is room. */
+.tilesBox {
+  container-type: inline-size;
+}
+
 .tiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
-@media (max-width: 700px) {
+@container (min-width: 460px) {
   .tiles {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
+.resultLine {
+  margin: 14px 0 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .change {
-  margin: 16px 0 0;
+  margin: 6px 0 0;
   color: var(--text-primary);
   font-size: 14px;
   line-height: 1.55;

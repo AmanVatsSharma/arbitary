@@ -43,7 +43,7 @@ export function WouldItPay({ study, follow }: { study: Resource<FollowStudy>; fo
 
       <div className={simple.controls}>
         <div>
-          <span className={simple.controlLabel}>Trade size</span>
+          <span className={simple.controlLabel}>Trade size (one buy and one sell)</span>
           <SegmentedControl
             ariaLabel="Trade size"
             value={String(notional)}
@@ -73,16 +73,19 @@ export function WouldItPay({ study, follow }: { study: Resource<FollowStudy>; fo
 
       {answer && answer.kind !== 'insufficient' && answer.grossUsd !== null && answer.feesUsd !== null && answer.netUsd !== null && (
         <div style={{ opacity: stale ? 0.55 : 1, transition: 'opacity 120ms' }}>
-          <div className={simple.tiles}>
-            <Kpi label="Gain before fees" value={fmtSignedMoney(answer.grossUsd)} sub={`One round trip on ${usdWhole(notional)}, after the buy-sell price gap`} />
-            <Kpi label="Fees paid" value={fmtMoney(answer.feesUsd)} sub={`${fmtMoney(answer.feePerSideUsd)} to buy and ${fmtMoney(answer.feePerSideUsd)} to sell`} />
-            <Kpi
-              label="Result"
-              value={fmtSignedMoney(answer.netUsd)}
-              tone={answer.kind === 'gain' ? 'buy' : answer.kind === 'loss' || answer.kind === 'no-gain' ? 'sell' : undefined}
-              sub={answer.headline}
-            />
+          <div className={simple.tilesBox}>
+            <div className={simple.tiles}>
+              <Kpi label="Gain before fees" value={fmtSignedMoney(answer.grossUsd)} sub="After the price gap" />
+              <Kpi label="Fees paid" value={fmtMoney(answer.feesUsd)} sub="Buy and sell" />
+              <Kpi
+                label="Result"
+                value={fmtSignedMoney(answer.netUsd)}
+                tone={answer.kind === 'gain' ? 'buy' : answer.kind === 'loss' || answer.kind === 'no-gain' ? 'sell' : undefined}
+                sub="Gain minus fees"
+              />
+            </div>
           </div>
+          <p className={simple.resultLine}>{answer.headline}.</p>
           <p className={simple.change}>
             <strong>What would change that.</strong> {answer.whatWouldChange}
           </p>

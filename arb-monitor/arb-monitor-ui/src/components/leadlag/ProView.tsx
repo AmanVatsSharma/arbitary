@@ -64,17 +64,18 @@ export function ProView({
 
       <VerdictPanel resource={overview} />
 
-      <PriceChartPanel
-        title="Micro-trend scope: the last 20 seconds, live"
-        windowSec={20}
-        points={400}
-        intervalMs={1000}
-        height={300}
-        markers={markers}
-        markerCaption={`Triangles mark micro-trends on ${exchangeLabel(follow.leader)} (at least ${follow.thresholdBps} bps within ${follow.triggerWindowMs} ms), set in the Follow Lab below.`}
-      />
-
-      <PriceChartPanel title={`Price, all venues: the last ${windowLabel(windowSec)}`} windowSec={windowSec} points={600} intervalMs={2000} height={300} />
+      <div className={styles.twoCol}>
+        <PriceChartPanel
+          title="Micro-trend scope: the last 20 seconds, live"
+          windowSec={20}
+          points={400}
+          intervalMs={1000}
+          height={300}
+          markers={markers}
+          markerCaption={`Triangles mark micro-trends on ${exchangeLabel(follow.leader)} (at least ${follow.thresholdBps} bps within ${follow.triggerWindowMs} ms), set in the Follow Lab below.`}
+        />
+        <PriceChartPanel title={`Price, all venues: the last ${windowLabel(windowSec)}`} windowSec={windowSec} points={600} intervalMs={2000} height={300} />
+      </div>
 
       {overview.data && (
         <div className={styles.twoCol}>

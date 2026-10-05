@@ -3,7 +3,7 @@
 import type { FollowParams, FollowStudy, LeadLagOverview } from '@arb-monitor/shared-types';
 import { describeError } from '../../lib/error-messages';
 import { windowLabel } from '../../lib/leadlag-format';
-import { firstMoverSentence, sureLabel, timingCaveats } from '../../lib/plain-language';
+import { firstMoverSentence, sureLabel, timingCaveat } from '../../lib/plain-language';
 import type { Resource } from '../../lib/use-resource';
 import { Badge, InlineAlert, Panel, Skeleton } from '../ui';
 import { LagLadder } from './LagLadder';
@@ -23,10 +23,10 @@ export function SimpleView({
   follow: FollowParams;
 }) {
   const { data, error, loading } = overview;
-  const caveats = data ? timingCaveats(data.verdict, data.feeds) : [];
+  const caveat = data ? timingCaveat(data.verdict, data.feeds) : null;
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${simple.root}`}>
       <Panel title="Which exchange sees price moves first?">
         {!data && loading && (
           <div aria-busy="true" style={{ display: 'grid', gap: 12 }}>
@@ -55,20 +55,15 @@ export function SimpleView({
                 </div>
               )}
             </div>
-            {caveats.length > 0 && (
-              <ul className={styles.verdictNotes}>
-                {caveats.map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
-            )}
+            {caveat && <p className={simple.timingNote}>{caveat}</p>}
           </>
         )}
       </Panel>
 
-      <PriceChartPanel title="Live: the last 20 seconds on every exchange" windowSec={20} points={400} intervalMs={1000} height={280} />
-
-      <WouldItPay study={study} follow={follow} />
+      <div className={simple.desk}>
+        <PriceChartPanel title="Live: the last 20 seconds on every exchange" windowSec={20} points={400} intervalMs={1000} height={340} />
+        <WouldItPay study={study} follow={follow} />
+      </div>
 
       <p className={simple.footnote}>Replay on recorded data, not a promise. Orders can only be placed on Binance.</p>
     </div>
