@@ -12,12 +12,12 @@ const codeOf = (input: Record<string, unknown>) => {
 
 describe('parseOrderRequest', () => {
   it('parses a valid market order', () => {
-    expect(parseOrderRequest(ok as never)).toEqual({ symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002 });
+    expect(parseOrderRequest(ok as never)).toEqual({ exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002 });
   });
 
   it('parses a valid limit order and keeps its price', () => {
     expect(parseOrderRequest({ ...ok, type: 'limit', price: 60000 } as never)).toEqual({
-      symbol: 'BTCUSDT', side: 'buy', type: 'limit', size: 0.002, price: 60000,
+      exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'limit', size: 0.002, price: 60000,
     });
   });
 
@@ -25,8 +25,28 @@ describe('parseOrderRequest', () => {
     expect(codeOf({ symbol: 'BTCUSDT', side: 'buy', size: 1 })).toBe('price_invalid');
   });
 
-  it.each(['okx', 'kucoin', 'mexc', 'binance→okx'])('rejects exchange %s', (exchange) => {
+  it('defaults a missing exchange to binance', () => {
+    expect(parseOrderRequest({ symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 1 } as never).exchange).toBe('binance');
+    expect(parseOrderRequest({ ...ok, exchange: null } as never).exchange).toBe('binance');
+  });
+
+  it.each(['binance', 'okx', 'kucoin', 'mexc'])('accepts exchange %s', (exchange) => {
+    expect(parseOrderRequest({ ...ok, exchange } as never).exchange).toBe(exchange);
+  });
+
+  it.each(['coinbase', 'binance-okx', 'OKX', '', 7])('rejects the unknown exchange %p', (exchange) => {
     expect(codeOf({ ...ok, exchange })).toBe('exchange_not_supported');
+  });
+
+  it.each(['okx', 'kucoin'])('needs a USDT-quoted symbol on %s', (exchange) => {
+    expect(codeOf({ ...ok, exchange, symbol: 'BTCUSDT' })).toBe('none');
+    expect(codeOf({ ...ok, exchange, symbol: 'BTCUSDC' })).toBe('symbol_unsupported');
+    expect(codeOf({ ...ok, exchange, symbol: 'USDT' })).toBe('symbol_invalid');
+  });
+
+  it('allows any valid symbol on binance and mexc (the allowlist in Settings still applies)', () => {
+    expect(codeOf({ ...ok, exchange: 'binance', symbol: 'BTCUSDC' })).toBe('none');
+    expect(codeOf({ ...ok, exchange: 'mexc', symbol: 'BTCUSDC' })).toBe('none');
   });
 
   it('requires an explicit symbol', () => {
