@@ -18,6 +18,8 @@
  *                            size == 0.123  -> 502 exchange_unconfirmed
  *                            size == 0.321  -> 409 exchange_not_connected
  *   PUT  /api/settings/exchange  apiKey "withdraw" -> 422 withdrawals_enabled
+ *   GET  /api/settings/exchanges, GET|PUT|DELETE /api/settings/exchanges/:id (binance, okx, kucoin, mexc; OKX and KuCoin need a
+ *        passphrase, MEXC needs tradeOnlyConfirmed:true; the other three are simple connected/disconnected toggles)
  *                                apiKey "bad"      -> 422 binance_rejected
  */
 import http from 'node:http';
@@ -81,14 +83,45 @@ const portfolio = () => ({
   ],
 });
 
+const VENUES = {
+  binance: { label: 'Binance', passphrase: false },
+  okx: { label: 'OKX', passphrase: true },
+  kucoin: { label: 'KuCoin', passphrase: true },
+  mexc: { label: 'MEXC', passphrase: false },
+};
+const others = { okx: false, kucoin: false, mexc: false };
+
 const status = () => ({
   exchange: 'binance',
+  label: 'Binance',
+  ordersEnabled: true,
+  available: true,
+  needsPassphrase: false,
   connected: state === 'connected',
   keyHint: state === 'connected' ? 'a1b2' : null,
   verifiedAt: state === 'connected' ? verifiedAt : null,
   permissions: state === 'connected' ? { spotTrading: true, withdrawalsEnabled: false, ipRestricted: true } : null,
   ready: { database: true, masterKey: true },
 });
+
+/** Status of any of the four exchanges. Binance follows the shared fixture state; the others are simple on/off. */
+const statusFor = (ex) =>
+  ex === 'binance'
+    ? status()
+    : {
+        exchange: ex,
+        label: VENUES[ex].label,
+        connected: others[ex],
+        keyHint: others[ex] ? 'c3d4' : null,
+        verifiedAt: others[ex] ? verifiedAt : null,
+        permissions: others[ex]
+          ? { spotTrading: true, withdrawalsEnabled: false, withdrawalsUnknown: ex === 'mexc', ipRestricted: ex !== 'mexc' }
+          : null,
+        ordersEnabled: true,
+        available: true,
+        needsPassphrase: VENUES[ex].passphrase,
+        ready: { database: true, masterKey: true },
+      };
 
 const audit = () => [
   { id: 4, at: iso(42), ip: '203.0.113.x', action: 'settings.exchange.connect', outcome: 'ok', detail: { keyHint: 'a1b2' } },
@@ -163,6 +196,29 @@ const server = http.createServer(async (req, res) => {
       state = 'connected';
       verifiedAt = new Date().toISOString();
       return send(res, 200, { ...status(), warning: undefined });
+    }
+  }
+  if (path === '/api/settings/exchanges' && m === 'GET') return send(res, 200, Object.keys(VENUES).map(statusFor));
+  const em = path.match(/^\/api\/settings\/exchanges\/(binance|okx|kucoin|mexc)$/);
+  if (em) {
+    const ex = em[1];
+    if (m === 'GET') return send(res, 200, statusFor(ex));
+    if (m === 'DELETE') {
+      if (ex === 'binance') state = 'disconnected';
+      else others[ex] = false;
+      return send(res, 200, statusFor(ex));
+    }
+    if (m === 'PUT') {
+      const b = await readJson(req);
+      if ('baseUrl' in b) return fail(res, 400, 'base_url_not_allowed', 'The exchange endpoint is fixed to mainnet and cannot be changed.');
+      if (VENUES[ex].passphrase && !b.passphrase) return fail(res, 400, 'invalid_input', `${VENUES[ex].label} also needs the API passphrase you chose when you created the key.`);
+      if (b.apiKey === 'withdraw') return fail(res, 422, 'withdrawals_enabled', `This API key can withdraw funds. Remove that permission on the key in ${VENUES[ex].label} and try again.`);
+      if (b.apiKey === 'bad') return fail(res, 422, 'key_rejected', `${VENUES[ex].label} rejected the key: invalid API-key, IP, or permissions for action.`);
+      if (ex === 'mexc' && b.tradeOnlyConfirmed !== true) return fail(res, 422, 'confirm_trade_only', 'MEXC does not let us check what this key can do. Create the key as trade-only, restrict it to this server, then tick the confirmation to connect it.');
+      if (ex === 'binance') state = 'connected';
+      else others[ex] = true;
+      verifiedAt = new Date().toISOString();
+      return send(res, 200, statusFor(ex));
     }
   }
   if (path === '/api/settings/limits') {
