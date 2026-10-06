@@ -2,12 +2,17 @@ import {
   BadGatewayException, BadRequestException, ConflictException, Injectable, OnModuleInit,
   ServiceUnavailableException, UnprocessableEntityException,
 } from '@nestjs/common';
-import type { ExchangeType, ExecutionResult, Order, OrderSide, OrderType } from '@arb-monitor/shared-types';
+import type {
+  ExchangeType, ExecutionResult, Order, OrderSide, OrderType, PairLeg, PairResult,
+} from '@arb-monitor/shared-types';
+import { appConfig } from '../config';
 import { DatabaseService, DatabaseUnavailableError } from '../database/database.service';
 import { VENUE_LABEL } from '../microstructure/tick';
 import { AuditService } from '../settings/audit.service';
+import type { GuardResult } from './guardrail';
 import { GuardrailService } from './guardrail.service';
-import { OrderRequestError, parseOrderRequest } from './order-request';
+import { OrderRequestError, parseOrderRequest, type ParsedOrderRequest } from './order-request';
+import { expectedEdge, PairRequestError, parsePairRequest, summarisePair, type ParsedPairRequest } from './pair';
 import { ALL_VENUES } from './venues/enabled-venues';
 import type { ExchangeVenue } from './venues/venue';
 import { VenueRegistry } from './venues/venue-registry';
@@ -25,6 +30,29 @@ export interface PlaceOrderParams {
 export interface RequestContext {
   ip?: string | null;
 }
+
+/** An order that has passed every check and has not been sent yet. */
+interface Prepared {
+  req: ParsedOrderRequest;
+  venue: ExchangeVenue;
+  label: string;
+  guard: GuardResult;
+  order: Order;
+  ip: string | null;
+}
+
+interface LegAttempt {
+  result?: ExecutionResult;
+  error?: { code: string; message: string };
+}
+
+const errorOf = (e: unknown): { code: string; message: string } => {
+  const body = (e as { getResponse?: () => unknown })?.getResponse?.() as { code?: unknown; message?: unknown } | undefined;
+  if (body && typeof body === 'object' && typeof body.code === 'string') {
+    return { code: body.code, message: typeof body.message === 'string' ? body.message : String((e as Error).message) };
+  }
+  return { code: 'internal_error', message: String((e as Error)?.message ?? e).slice(0, 300) };
+};
 
 const notConnected = (exchange: ExchangeType) => ({
   code: 'exchange_not_connected',
@@ -82,7 +110,8 @@ export class ExecutionService implements OnModuleInit {
     return run;
   }
 
-  private async placeOrderNow(params: PlaceOrderParams, ctx: RequestContext): Promise<ExecutionResult> {
+  /** Everything that can refuse an order, in order, without sending anything. */
+  private async prepare(params: PlaceOrderParams, ctx: RequestContext, pendingUsd = 0): Promise<Prepared> {
     const ip = ctx.ip ?? null;
 
     let req;
@@ -122,6 +151,7 @@ export class ExecutionService implements OnModuleInit {
     try {
       guard = await this.guardrails.check({
         exchange: req.exchange, symbol: req.symbol, side: req.side, type: req.type, size: req.size, limitPrice: req.price,
+        pendingUsd,
       });
     } catch (err) {
       if (err instanceof DatabaseUnavailableError) {
@@ -160,6 +190,12 @@ export class ExecutionService implements OnModuleInit {
       updatedAt: now,
       fills: [],
     };
+    return { req, venue, label, guard, order, ip };
+  }
+
+  /** Sends a prepared order, then persists and audits it. A failure is classified exactly as before. */
+  private async send(p: Prepared): Promise<ExecutionResult> {
+    const { req, venue, label, guard, order, ip } = p;
     this.orders.set(order.id, order);
 
     try {
@@ -234,6 +270,165 @@ export class ExecutionService implements OnModuleInit {
           : `${label} did not confirm the order. It may or may not have been placed — check your ${label} open orders and trade history before retrying.`,
       });
     }
+  }
+
+  private async placeOrderNow(params: PlaceOrderParams, ctx: RequestContext): Promise<ExecutionResult> {
+    return this.send(await this.prepare(params, ctx));
+  }
+
+  /**
+   * Buys on one exchange and sells on another. Phase one prepares both legs (every refusal that can happen before
+   * an order is sent, then balances and the expected edge): nothing is sent unless all of it passes. Phase two
+   * sends the legs the way the owner chose for the case where one does not fill. Both legs are market orders and
+   * go through the same persist and audit path as a single order.
+   */
+  placePair(input: Record<string, unknown>, ctx: RequestContext = {}): Promise<PairResult> {
+    const run = this.tail.then(() => this.placePairNow(input, ctx));
+    this.tail = run.catch(() => undefined);
+    return run;
+  }
+
+  private async placePairNow(input: Record<string, unknown>, ctx: RequestContext): Promise<PairResult> {
+    const ip = ctx.ip ?? null;
+    let req: ParsedPairRequest;
+    try {
+      req = parsePairRequest(input ?? {});
+    } catch (err) {
+      if (err instanceof PairRequestError) {
+        await this.audit.record({ ip, action: 'order.pair', outcome: 'rejected', detail: { code: err.code } });
+        throw new BadRequestException({ code: err.code, message: err.message });
+      }
+      throw err;
+    }
+    const refuse = async (code: string, message: string): Promise<never> => {
+      await this.audit.record({
+        ip, action: 'order.pair', outcome: 'rejected',
+        detail: { code, symbol: req.symbol, size: req.size, buyExchange: req.buyExchange, sellExchange: req.sellExchange },
+      });
+      throw new UnprocessableEntityException({ code, message });
+    };
+
+    // Phase one: nothing is sent until every check on both legs has passed.
+    const leg = (exchange: ExchangeType, side: 'buy' | 'sell') => ({ exchange, symbol: req.symbol, side, type: 'market' as const, size: req.size });
+    const buyP = await this.prepare(leg(req.buyExchange, 'buy'), ctx);
+    const sellP = await this.prepare(leg(req.sellExchange, 'sell'), ctx, buyP.guard.notionalUsd ?? 0);
+
+    const [buyBal, sellBal] = await Promise.all([this.balancesOf(buyP.venue), this.balancesOf(sellP.venue)]);
+    if (!buyBal || !sellBal) {
+      return refuse('pair_balance_unknown', `Could not read the balance on ${!buyBal ? buyP.label : sellP.label}, so no order was sent.`);
+    }
+    const baseAsset = req.symbol.replace(/USDT$/, '');
+    const need = buyP.guard.notionalUsd ?? 0;
+    const usdtFree = buyBal.find((b) => b.asset === 'USDT')?.free ?? 0;
+    if (usdtFree < need) {
+      return refuse('pair_insufficient_balance', `Not enough USDT on ${buyP.label} to buy: ${usdtFree.toFixed(2)} available, about ${need.toFixed(2)} needed. No order was sent.`);
+    }
+    const baseFree = sellBal.find((b) => b.asset === baseAsset)?.free ?? 0;
+    if (baseFree < req.size) {
+      return refuse('pair_insufficient_balance', `Not enough ${baseAsset} on ${sellP.label} to sell: ${baseFree} available, ${req.size} needed. No order was sent.`);
+    }
+
+    const buyAsk = this.guardrails.referencePriceFor(req.buyExchange, req.symbol, 'buy');
+    const sellBid = this.guardrails.referencePriceFor(req.sellExchange, req.symbol, 'sell');
+    const edge = expectedEdge(
+      buyAsk ?? NaN, sellBid ?? NaN, appConfig.takerFeeBps[req.buyExchange], appConfig.takerFeeBps[req.sellExchange],
+    );
+    if (edge.netBps !== null && edge.netBps < 0 && !req.acceptNegativeEdge) {
+      return refuse(
+        'pair_negative_edge',
+        `At the current prices this loses ${Math.abs(edge.netBps).toFixed(2)} bps after both fees (${buyP.label} ask ${buyAsk}, ${sellP.label} bid ${sellBid}). Confirm that you accept a loss to go ahead.`,
+      );
+    }
+
+    // Phase two: send, the way the owner chose.
+    const attempt = async (p: Prepared): Promise<LegAttempt> => {
+      try {
+        return { result: await this.send(p) };
+      } catch (e) {
+        return { error: errorOf(e) };
+      }
+    };
+    let buyA: LegAttempt | null;
+    let sellA: LegAttempt | null;
+    if (req.ifOneLegFails === 'sequential') {
+      const buyFirst = req.firstLeg === 'buy';
+      const first = await attempt(buyFirst ? buyP : sellP);
+      const firstFilled = !!first.result && first.result.order.filledSize > 0;
+      const second = firstFilled ? await attempt(buyFirst ? sellP : buyP) : null;
+      [buyA, sellA] = buyFirst ? [first, second] : [second, first];
+    } else {
+      [buyA, sellA] = await Promise.all([attempt(buyP), attempt(sellP)]);
+    }
+
+    const buyLeg = this.legOf(buyP, 'buy', buyA);
+    const sellLeg = this.legOf(sellP, 'sell', sellA);
+    let { outcome, exposure } = summarisePair(req.symbol, buyLeg, sellLeg);
+
+    let autoClose: PairResult['autoClose'];
+    if (req.ifOneLegFails === 'auto_close' && outcome === 'exposed' && exposure && !exposure.uncertain && exposure.close) {
+      const close = exposure.close;
+      try {
+        // The reverse order goes through the same checks as any other order, so it can be refused too.
+        const prep = await this.prepare({ exchange: close.exchange, symbol: req.symbol, side: close.side, type: 'market', size: close.size }, ctx);
+        const res = await this.send(prep);
+        autoClose = { sent: true };
+        const left = close.size - res.order.filledSize;
+        if (left <= 1e-9) {
+          outcome = 'none';
+          exposure = undefined;
+        } else {
+          exposure = { ...exposure, description: `${exposure.description} The automatic closing order filled only part of it.`, close: { ...close, size: left } };
+        }
+      } catch (e) {
+        autoClose = { sent: false, error: errorOf(e) };
+      }
+    }
+
+    await this.audit.record({
+      ip,
+      action: 'order.pair',
+      outcome: outcome === 'filled_both' ? 'ok' : 'error',
+      detail: {
+        symbol: req.symbol, size: req.size, buyExchange: req.buyExchange, sellExchange: req.sellExchange,
+        policy: req.ifOneLegFails, outcome, buyOrderId: buyLeg.orderId, sellOrderId: sellLeg.orderId,
+        buyState: buyLeg.state, sellState: sellLeg.state, expectedNetBps: edge.netBps, autoClose,
+      },
+    });
+
+    return {
+      outcome,
+      policy: req.ifOneLegFails,
+      symbol: req.symbol,
+      legs: { buy: buyLeg, sell: sellLeg },
+      expectedNetBps: edge.netBps,
+      ...(exposure ? { exposure } : {}),
+      ...(autoClose ? { autoClose } : {}),
+    };
+  }
+
+  private async balancesOf(venue: ExchangeVenue): Promise<Array<{ asset: string; free: number; locked: number }> | null> {
+    if (!venue.getAccountBalance) return null;
+    try {
+      return await venue.getAccountBalance();
+    } catch {
+      return null;
+    }
+  }
+
+  private legOf(p: Prepared, side: 'buy' | 'sell', a: LegAttempt | null): PairLeg {
+    const head = { exchange: p.req.exchange, side };
+    if (!a) return { ...head, state: 'not_sent', filledSize: 0 };
+    if (a.error) {
+      return { ...head, state: a.error.code === 'exchange_unconfirmed' ? 'unconfirmed' : 'failed', filledSize: 0, error: a.error };
+    }
+    const o = (a.result as ExecutionResult).order;
+    const filled = o.filledSize ?? 0;
+    const state: PairLeg['state'] =
+      o.status === 'filled' ? 'filled'
+        : o.status === 'partially_filled' || filled > 0 ? 'partial'
+          : o.status === 'cancelled' || o.status === 'failed' ? 'failed'
+            : 'open';
+    return { ...head, state, filledSize: filled, avgFillPrice: o.avgFillPrice, orderId: o.id };
   }
 
   async cancelOrder(orderId: string, ctx: RequestContext = {}, exchange?: string): Promise<Order | null> {

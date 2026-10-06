@@ -9,6 +9,8 @@ export interface GuardInput {
   type: 'market' | 'limit';
   size: number;
   limitPrice?: number;
+  /** Value already committed earlier in the same action (a two-leg order's first leg), counted toward the daily limit. */
+  pendingUsd?: number;
 }
 
 export interface GuardContext {

@@ -20,8 +20,13 @@ export class GuardrailService {
   /** Throws DatabaseUnavailableError when limits or the ledger cannot be read (fail closed). */
   async check(input: GuardInput): Promise<GuardResult> {
     const limits = await this.limits.get();
-    const spentTodayUsd = await this.db.dailyNotionalSince(dailyWindowStart(new Date()));
+    const spentTodayUsd = (await this.db.dailyNotionalSince(dailyWindowStart(new Date()))) + (input.pendingUsd ?? 0);
     return evaluateOrder(input, { limits, referencePrice: this.referencePrice(input), spentTodayUsd });
+  }
+
+  /** The live price an order on this exchange would cross (ask for a buy, bid for a sell), or null. Used by the pair edge check. */
+  referencePriceFor(exchange: ExchangeType, symbol: string, side: 'buy' | 'sell'): number | null {
+    return this.referencePrice({ exchange, symbol, side, type: 'market', size: 1 });
   }
 
   /** Best ask (buy) / bid (sell) from the exchange's live feed, or null if missing, stale or for another symbol. */

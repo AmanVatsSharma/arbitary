@@ -44,6 +44,15 @@ export class ExecutionController {
     return { order: result.order, fill: result.fill ?? null };
   }
 
+  /**
+   * Buy on one exchange and sell on another in one action (market orders). Everything that can refuse it is checked
+   * before either leg is sent; the answer says what filled and what, if anything, is left exposed.
+   */
+  @Post('pair')
+  async placePair(@Body() body: Record<string, unknown>, @Req() req: RequestLike) {
+    return this.executionService.placePair(body, { ip: clientIp(req) });
+  }
+
   @Post('cancel/:id')
   async cancelOrder(@Param('id') id: string, @Req() req: RequestLike, @Query('exchange') exchange?: string) {
     const result = await this.executionService.cancelOrder(id, { ip: clientIp(req) }, exchange);

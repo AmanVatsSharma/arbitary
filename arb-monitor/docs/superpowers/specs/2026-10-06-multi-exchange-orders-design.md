@@ -96,8 +96,9 @@ legs pass the guardrails (each leg against the per-order cap, both against the d
 on both. The ticket shows the expected net result after both fees; a negative result needs an explicit
 tick to continue.
 
-Legs are limit orders priced at the guarded price that cancel if not filled immediately (IOC), so a leg
-never rests unseen on an order book. **The owner chooses, per ticket, what happens if exactly one leg
+Legs are **market orders in the first version** (see `plans/2026-10-06-two-leg-ticket.md`): MEXC's BTCUSDT does not offer an
+IOC type and the others spell it differently, so IOC legs are a later piece of work. A market order never rests on a book either;
+price protection is the pre-trade edge check plus the per-order and per-day caps. **The owner chooses, per ticket, what happens if exactly one leg
 fills** (default: show it):
 
 | `ifOneLegFails` | Behaviour |

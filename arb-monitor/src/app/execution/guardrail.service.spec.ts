@@ -74,6 +74,23 @@ describe('GuardrailService', () => {
     expect((await svc.check({ ...buy, exchange: 'okx' })).allowed).toBe(false);
   });
 
+  it('counts value already committed in the same action (pending) toward the daily limit', async () => {
+    const { svc } = make({ spent: 500 });
+    const alone = await svc.check(buy);
+    expect(alone.allowed).toBe(true);
+    const withPending = await svc.check({ ...buy, pendingUsd: 600 });
+    expect(withPending.allowed).toBe(false);
+    expect(withPending.violations.join(' ')).toMatch(/daily limit/);
+  });
+
+  it('exposes the reference price of an exchange for the pair edge check', () => {
+    const { svc } = make();
+    expect(svc.referencePriceFor('binance', 'BTCUSDT', 'buy')).toBe(60010);
+    expect(svc.referencePriceFor('binance', 'BTCUSDT', 'sell')).toBe(59990);
+    expect(svc.referencePriceFor('okx', 'BTCUSDT', 'buy')).toBe(60020);
+    expect(svc.referencePriceFor('okx', 'ETHUSDT', 'buy')).toBeNull();
+  });
+
   it("applies today's accepted total from the ledger", async () => {
     const { svc, db } = make({ spent: 950 });
     const r = await svc.check(buy);
