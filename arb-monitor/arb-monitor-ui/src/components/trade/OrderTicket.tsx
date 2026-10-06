@@ -1,6 +1,6 @@
 'use client';
 
-import { useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import type { ExchangeType } from '@arb-monitor/shared-types';
 import type { PortfolioSummary } from '../../hooks/useAccount';
 import type { OrderLimits } from '../../hooks/useLimits';
@@ -42,9 +42,11 @@ export interface OrderTicketProps {
   account: PortfolioSummary | null;
   /** Called after every placement attempt so orders, fills, usage and balances refresh. */
   onPlaced: () => void;
+  /** A closing order handed over from a two-leg result: fills in side and size (market) and still needs the usual review. */
+  prefill?: { nonce: number; side: 'buy' | 'sell'; sizeText: string } | null;
 }
 
-export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage, account, onPlaced }: OrderTicketProps) {
+export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage, account, onPlaced, prefill }: OrderTicketProps) {
   const label = exchangeLabel(exchange);
   const quotes = useDashboardState((s) => s.quotes);
   const arbBaseSymbol = useDashboardState((s) => s.arbBaseSymbol);
@@ -58,6 +60,16 @@ export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage,
   const [flow, dispatch] = useReducer(flowReducer, initialFlow);
   const [reviewed, setReviewed] = useState<ReviewedOrder | null>(null);
   const inFlight = useRef(false);
+
+  // A closing order from a two-leg result arrives pre-filled; the user still reviews and confirms it like any order.
+  useEffect(() => {
+    if (!prefill) return;
+    setSide(prefill.side);
+    setType('market');
+    setSizeText(prefill.sizeText);
+    dispatch({ type: 'reset' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill?.nonce]);
 
   const trackedSymbol = arbBaseSymbol ? arbBaseSymbol.replace('/', '') : null;
   const allowed = limits?.symbols ?? [];
