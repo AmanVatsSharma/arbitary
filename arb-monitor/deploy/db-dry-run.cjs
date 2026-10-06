@@ -26,13 +26,16 @@ async function snapshot(client) {
   const cols = (await client.query(
     `select column_name from information_schema.columns where table_name='arb_orders' order by ordinal_position`,
   )).rows.map((r) => r.column_name);
-  return { tables, ordersHasNotional: cols.includes('notional_usd') };
+  const credCols = (await client.query(
+    `select column_name from information_schema.columns where table_name='arb_credentials' order by ordinal_position`,
+  )).rows.map((r) => r.column_name);
+  return { tables, ordersHasNotional: cols.includes('notional_usd'), credentialsHasPassphrase: credCols.includes('api_passphrase_enc') };
 }
 
 (async () => {
   assert.ok(process.env.DATABASE_URL, 'DATABASE_URL missing');
   const before = await (async () => { const c = new Client({ connectionString: process.env.DATABASE_URL }); await c.connect(); const s = await snapshot(c); await c.end(); return s; })();
-  console.log('BEFORE  tables:', before.tables.join(','), '| arb_orders.notional_usd:', before.ordersHasNotional);
+  console.log('BEFORE  tables:', before.tables.join(','), '| arb_orders.notional_usd:', before.ordersHasNotional, '| arb_credentials.api_passphrase_enc:', before.credentialsHasPassphrase);
 
   const client = new Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
@@ -56,7 +59,8 @@ async function snapshot(client) {
     const after = await snapshot(client);
     for (const t of ALL_TABLES) assert.ok(after.tables.includes(t), `missing table ${t}`);
     assert.ok(after.ordersHasNotional, 'arb_orders.notional_usd missing');
-    ok('all six tables exist, arb_orders.notional_usd added');
+    assert.ok(after.credentialsHasPassphrase, 'arb_credentials.api_passphrase_enc missing');
+    ok('all six tables exist, arb_orders.notional_usd and arb_credentials.api_passphrase_enc added');
 
     await db.saveOrder({ id: 'dry-1', exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002, status: 'submitted', requestedSize: 0.002, filledSize: 0, notionalUsd: 120 });
     await db.saveOrder({ id: 'dry-1', exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002, status: 'filled', requestedSize: 0.002, filledSize: 0.002, avgFillPrice: 60000, notionalUsd: 120 });
@@ -94,6 +98,31 @@ async function snapshot(client) {
     assert.equal(await creds.get('binance'), null);
     ok('credentials delete');
 
+    // One row per exchange; the passphrase column carries bytes for KuCoin/OKX and null for the rest.
+    const perm = { spotTrading: true, withdrawalsEnabled: false, ipRestricted: true };
+    await creds.put({ exchange: 'binance', apiKeyEnc: Buffer.from('b-key'), apiSecretEnc: Buffer.from('b-sec'), keyHint: 'BNBB', masterKeyId: 'dry', permissions: perm, verifiedAt });
+    await creds.put({ exchange: 'kucoin', apiKeyEnc: Buffer.from('k-key'), apiSecretEnc: Buffer.from('k-sec'), apiPassphraseEnc: Buffer.from('k-pass'), keyHint: 'KUKU', masterKeyId: 'dry', permissions: perm, verifiedAt });
+    await creds.put({ exchange: 'okx', apiKeyEnc: Buffer.from('o-key'), apiSecretEnc: Buffer.from('o-sec'), apiPassphraseEnc: Buffer.from('o-pass'), keyHint: 'OKOK', masterKeyId: 'dry', permissions: perm, verifiedAt });
+    await creds.put({ exchange: 'mexc', apiKeyEnc: Buffer.from('m-key'), apiSecretEnc: Buffer.from('m-sec'), keyHint: 'MXMX', masterKeyId: 'dry', permissions: perm, verifiedAt });
+    const kc = await creds.get('kucoin');
+    assert.deepEqual([...kc.apiPassphraseEnc], [...Buffer.from('k-pass')], 'passphrase bytea round trip');
+    assert.equal((await creds.get('binance')).apiPassphraseEnc, null, 'binance has no passphrase');
+    assert.equal((await creds.get('mexc')).apiPassphraseEnc, null, 'mexc has no passphrase');
+    assert.equal((await creds.get('okx')).keyHint, 'OKOK');
+    ok('credentials for four exchanges coexist; passphrase bytes round trip, null where there is none');
+    await creds.put({ exchange: 'kucoin', apiKeyEnc: Buffer.from('k-key2'), apiSecretEnc: Buffer.from('k-sec2'), keyHint: 'KUK2', masterKeyId: 'dry', permissions: perm, verifiedAt });
+    assert.equal((await creds.get('kucoin')).apiPassphraseEnc, null, 're-saving without a passphrase clears the old one');
+    ok('credentials re-save without a passphrase clears the stored one');
+    await creds.delete('kucoin'); await creds.delete('okx'); await creds.delete('mexc'); await creds.delete('binance');
+    ok('credentials cleanup');
+
+    // Orders on other exchanges, as the two-leg ticket writes them.
+    await db.saveOrder({ id: 'dry-2', exchange: 'okx', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.001, status: 'filled', requestedSize: 0.001, filledSize: 0.001, avgFillPrice: 60000, notionalUsd: 60 });
+    await db.saveOrder({ id: 'dry-3', exchange: 'mexc', symbol: 'BTCUSDT', side: 'sell', type: 'market', size: 0.001, status: 'unknown', requestedSize: 0.001, filledSize: 0, notionalUsd: 60 });
+    const spent2 = await db.dailyNotionalSince(new Date(Date.now() - 3600_000));
+    assert.equal(spent2, 240, 'daily total counts every exchange (120 + 60 + 60, unknown included)');
+    ok('orders on okx and mexc counted in the daily total', `(= ${spent2})`);
+
     const limits = new LimitsService(db);
     const saved = await limits.put({ symbols: ['BTCUSDT', 'ETHUSDT'], maxOrderUsd: 250, maxDailyUsd: 1000 });
     assert.deepEqual(await limits.get(), saved);
@@ -121,7 +150,7 @@ async function snapshot(client) {
   const final = await snapshot(c2);
   const rows = (await c2.query('select count(*)::int n from arb_orders')).rows[0].n;
   await c2.end();
-  console.log('AFTER   tables:', final.tables.join(','), '| arb_orders.notional_usd:', final.ordersHasNotional, '| arb_orders rows:', rows);
+  console.log('AFTER   tables:', final.tables.join(','), '| arb_orders.notional_usd:', final.ordersHasNotional, '| arb_credentials.api_passphrase_enc:', final.credentialsHasPassphrase, '| arb_orders rows:', rows);
   assert.deepEqual(final, before, 'rollback did not restore the schema');
   assert.equal(rows, 0, 'dry-run data persisted');
   console.log(`\nPASS: ${steps.length} steps ran on the real code and real Postgres; nothing persisted.`);
