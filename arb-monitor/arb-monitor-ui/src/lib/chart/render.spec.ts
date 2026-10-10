@@ -157,6 +157,40 @@ describe('drawLastPriceLine', () => {
     const texts = calls.filter((c) => c[0] === 'fillText').map((c) => c[1]);
     expect(texts).toEqual(['50.00', '04:12']);
   });
+
+  it('clears the axis under the countdown first, so a tick label beneath it cannot show through', () => {
+    const { ctx, calls } = recorder();
+    drawLastPriceLine(ctx, theme, { rect, axis: { x: 500, y: 0, w: 68, h: 200 }, scale: geometry(1).scale, price: 50, color: 'UP', label: '50.00', sub: '04:12' });
+    const countdownAt = calls.findIndex((c) => c[0] === 'fillText' && c[1] === '04:12');
+    const cleared = calls.slice(0, countdownAt).filter((c) => c[0] === 'fillRect' && c[5] === theme.axisBg);
+    expect(cleared).toHaveLength(1);
+    const [, x, y, w, h] = cleared[0] as number[];
+    const textY = calls[countdownAt][3] as number;
+    expect(x).toBe(501); // starts after the axis border line at x = 500, which stays
+    expect(x + w).toBeGreaterThanOrEqual(568);
+    expect(y).toBeLessThanOrEqual(textY - 6); // covers the glyphs, which sit around the baseline given
+    expect(y + h).toBeGreaterThanOrEqual(textY + 4);
+  });
+
+  it('draws no countdown patch when there is no countdown', () => {
+    const { ctx, calls } = recorder();
+    drawLastPriceLine(ctx, theme, { rect, axis: { x: 500, y: 0, w: 68, h: 200 }, scale: geometry(1).scale, price: 50, color: 'UP', label: '50.00' });
+    expect(calls.filter((c) => c[0] === 'fillRect' && c[5] === theme.axisBg)).toHaveLength(0);
+  });
+});
+
+describe('drawDrawing measure', () => {
+  const project = (a: { t: number; p: number }) => ({ x: a.t, y: 200 - a.p * 2 });
+
+  it('puts both label lines above the box, none on its top edge', () => {
+    const d = newDrawing('measure', 'm', { t: 100, p: 20 }, { t: 300, p: 60 });
+    const { ctx, calls } = recorder();
+    drawDrawing(ctx, theme, d, { project, rect, selected: false, intervalMs: 900_000 });
+    const boxTop = 200 - 60 * 2;
+    const labelYs = calls.filter((c) => c[0] === 'fillText').map((c) => c[3] as number);
+    expect(labelYs).toHaveLength(2);
+    expect(labelYs.every((y) => y < boxTop - 4)).toBe(true);
+  });
 });
 
 describe('drawDrawing', () => {

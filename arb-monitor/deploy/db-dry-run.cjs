@@ -123,10 +123,26 @@ async function snapshot(client) {
     assert.equal(spent2, 240, 'daily total counts every exchange (120 + 60 + 60, unknown included)');
     ok('orders on okx and mexc counted in the daily total', `(= ${spent2})`);
 
+    // Any-symbol trading: the markets with an unfinished order (the open-orders list reads them), per exchange.
+    await db.saveOrder({ id: 'dry-4', exchange: 'binance', symbol: 'ETHUSDT', side: 'buy', type: 'limit', size: 0.5, price: 2000, status: 'open', requestedSize: 0.5, filledSize: 0, notionalUsd: 1000 });
+    await db.saveOrder({ id: 'dry-5', exchange: 'binance', symbol: 'SOLUSDT', side: 'sell', type: 'limit', size: 2, price: 150, status: 'partially_filled', requestedSize: 2, filledSize: 1, notionalUsd: 300 });
+    await db.saveOrder({ id: 'dry-6', exchange: 'binance', symbol: 'XRPUSDT', side: 'buy', type: 'limit', size: 10, price: 0.5, status: 'cancelled', requestedSize: 10, filledSize: 0, notionalUsd: 5 });
+    const openBinance = (await db.openOrderSymbols('binance')).sort();
+    assert.deepEqual(openBinance, ['ETHUSDT', 'SOLUSDT'], 'only markets with an unfinished order (not filled, not cancelled)');
+    assert.deepEqual(await db.openOrderSymbols('mexc'), ['BTCUSDT'], 'an unconfirmed (unknown) order counts as unfinished');
+    assert.deepEqual(await db.openOrderSymbols('kucoin'), [], 'an exchange with no orders');
+    ok('openOrderSymbols: unfinished markets per exchange, finished ones left out', JSON.stringify(openBinance));
+
     const limits = new LimitsService(db);
     const saved = await limits.put({ symbols: ['BTCUSDT', 'ETHUSDT'], maxOrderUsd: 250, maxDailyUsd: 1000 });
     assert.deepEqual(await limits.get(), saved);
     ok('limits put/get', JSON.stringify(saved));
+    const widened = await limits.put({ symbols: ['BTCUSDT'], maxOrderUsd: 250, maxDailyUsd: 1000, allowAnySymbol: true, maxSpreadBps: 50, minVolume24hUsd: 250000 });
+    assert.deepEqual(await limits.get(), widened);
+    assert.equal(widened.allowAnySymbol, true);
+    assert.equal(widened.maxSpreadBps, 50);
+    assert.equal(widened.minVolume24hUsd, 250000);
+    ok('limits put/get with the any-symbol and thin-market fields', JSON.stringify(widened));
 
     const audit = new AuditService(db);
     await audit.record({ ip: '203.0.113.9', action: 'dryrun.test', outcome: 'ok', detail: { keyHint: 'AAAA', apiSecret: 'must-be-redacted' } });

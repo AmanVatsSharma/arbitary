@@ -6,7 +6,7 @@ import { AppShell } from '../components/shell/AppShell';
 import { Toaster } from '../components/ui';
 
 export const metadata: Metadata = {
-  title: 'Arbitary — Binance trading terminal',
+  title: 'Arbitary — Trading terminal',
   description: 'Cross-exchange arbitrage monitoring with real Binance order execution.',
 };
 

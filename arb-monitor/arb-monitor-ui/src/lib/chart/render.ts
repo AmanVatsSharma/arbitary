@@ -349,6 +349,9 @@ export function drawLastPriceLine(
   ctx.setLineDash([]);
   drawTag(ctx, theme, { x: o.axis.x, y, w: o.axis.w, h: 18, text: o.label, bg: o.color, fg: theme.bg });
   if (o.sub) {
+    // The countdown sits under the tag, where a price tick label can be: clear that patch of axis first.
+    ctx.fillStyle = theme.axisBg;
+    ctx.fillRect(o.axis.x + 1, y + 9, o.axis.w - 1, 16);
     ctx.fillStyle = theme.textDim;
     ctx.font = theme.font;
     ctx.textAlign = 'center';
