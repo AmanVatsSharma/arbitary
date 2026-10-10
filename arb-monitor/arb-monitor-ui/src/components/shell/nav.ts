@@ -1,10 +1,11 @@
-import { Activity, ArrowLeftRight, CandlestickChart, LayoutDashboard, Radar, Settings, Wallet } from '../ui/icons';
+import { Activity, ArrowLeftRight, CandlestickChart, LayoutDashboard, Radar, Settings, Wallet, Zap } from '../ui/icons';
 
 /** The single source for navigation: the sidebar renders it, tests and screenshots enumerate it. */
 export const NAV = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
   { href: '/market', label: 'Market', icon: CandlestickChart },
   { href: '/lead-lag', label: 'Lead-Lag', icon: Radar },
+  { href: '/scanner', label: 'Arbitrage', icon: Zap },
   { href: '/trade', label: 'Trade', icon: ArrowLeftRight },
   { href: '/account', label: 'Account', icon: Wallet },
   { href: '/system', label: 'System', icon: Activity },

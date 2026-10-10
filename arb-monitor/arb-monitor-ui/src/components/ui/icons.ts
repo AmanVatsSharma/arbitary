@@ -49,5 +49,6 @@ export {
   Unplug,
   Wallet,
   X,
+  Zap,
 } from 'lucide-react';
 export type { LucideIcon } from 'lucide-react';

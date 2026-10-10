@@ -387,7 +387,15 @@ export function TradeChart({ exchange, symbol, orders, fills, onPickOrder, onCan
     return () => clearInterval(id);
   }, [schedule]);
 
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  // Cancelling a pending frame must also clear the marker: React's dev-mode remount (and any other unmount and mount
+  // of an effect) would otherwise leave `schedule` believing a frame is still coming, and the chart would never paint.
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(raf.current);
+      raf.current = 0;
+    },
+    [],
+  );
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === rootRef.current);

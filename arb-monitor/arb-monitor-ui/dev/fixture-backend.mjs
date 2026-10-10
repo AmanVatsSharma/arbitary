@@ -10,7 +10,7 @@
  *   FIXTURE_STATE=disconnected node dev/fixture-backend.mjs
  *   curl -X POST localhost:3997/__fixture/state -d '{"state":"disconnected"}'   (switch live)
  *
- * /api/stream/*, /api/latency/*, /api/analytics/*, /api/instruments* and /api/market/* are piped to the real local backend (REAL_BACKEND, default
+ * /api/stream/*, /api/latency/*, /api/analytics/*, /api/instruments*, /api/market/* and /api/scanner/* are piped to the real local backend (REAL_BACKEND, default
  * 127.0.0.1:3999) so market data on screen is live public data.
  *
  * Triggers (all values are fake):
@@ -175,7 +175,7 @@ const server = http.createServer(async (req, res) => {
   const path = url.pathname;
   const m = req.method;
 
-  if (path.startsWith('/api/stream/') || path.startsWith('/api/latency/') || path.startsWith('/api/analytics/') || path.startsWith('/api/instruments') || path.startsWith('/api/market/')) return pipeToReal(req, res);
+  if (path.startsWith('/api/stream/') || path.startsWith('/api/latency/') || path.startsWith('/api/analytics/') || path.startsWith('/api/instruments') || path.startsWith('/api/market/') || path.startsWith('/api/scanner/')) return pipeToReal(req, res);
 
   if (path === '/__fixture/state' && m === 'POST') {
     const b = await readJson(req);
