@@ -140,7 +140,81 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         detail  JSONB
       );
       CREATE INDEX IF NOT EXISTS arb_audit_log_action_idx ON arb_audit_log (action, id DESC);
+
+      CREATE TABLE IF NOT EXISTS arb_shadow (
+        id                  TEXT PRIMARY KEY,
+        symbol              TEXT NOT NULL,
+        buy_exchange        TEXT NOT NULL,
+        sell_exchange       TEXT NOT NULL,
+        opened_at           BIGINT NOT NULL,
+        last_seen_at        BIGINT NOT NULL,
+        closed_at           BIGINT NOT NULL,
+        lifetime_ms         BIGINT NOT NULL,
+        scans               INTEGER NOT NULL,
+        net_bps_open        NUMERIC NOT NULL,
+        peak_net_bps        NUMERIC NOT NULL,
+        buy_ask_open        NUMERIC NOT NULL,
+        sell_bid_open       NUMERIC NOT NULL,
+        sized_qty           NUMERIC,
+        sized_notional_usd  NUMERIC,
+        expected_profit_usd NUMERIC,
+        buy_rtt_ms          INTEGER,
+        sell_rtt_ms         INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS arb_shadow_closed_idx ON arb_shadow (closed_at DESC);
     `);
+    }
+
+    /** One closed shadow record of the arbitrage scanner (a gap it saw, never a trade). History only: best-effort. */
+    async saveShadow(r: import('@arb-monitor/shared-types').ShadowRecord): Promise<void> {
+        await this.query(
+            `INSERT INTO arb_shadow
+         (id, symbol, buy_exchange, sell_exchange, opened_at, last_seen_at, closed_at, lifetime_ms, scans,
+          net_bps_open, peak_net_bps, buy_ask_open, sell_bid_open, sized_qty, sized_notional_usd, expected_profit_usd,
+          buy_rtt_ms, sell_rtt_ms)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+       ON CONFLICT (id) DO NOTHING`,
+            [
+                r.id, r.symbol, r.buyExchange, r.sellExchange, r.openedAt, r.lastSeenAt, r.closedAt ?? r.lastSeenAt, r.lifetimeMs, r.scans,
+                r.netBpsAtOpen, r.peakNetBps, r.buyAskAtOpen, r.sellBidAtOpen, r.sizedQty, r.sizedNotionalUsd, r.expectedProfitUsd,
+                r.buyRttMs, r.sellRttMs,
+            ],
+        );
+    }
+
+    /** Closed shadow records since a time (epoch ms), newest first. Empty when the database is unavailable. */
+    async loadShadow(sinceMs: number, limit: number): Promise<import('@arb-monitor/shared-types').ShadowRecord[]> {
+        const res = await this.query(
+            `SELECT id, symbol, buy_exchange, sell_exchange, opened_at, last_seen_at, closed_at, lifetime_ms, scans,
+                net_bps_open, peak_net_bps, buy_ask_open, sell_bid_open, sized_qty, sized_notional_usd, expected_profit_usd,
+                buy_rtt_ms, sell_rtt_ms
+           FROM arb_shadow
+          WHERE closed_at >= $1
+          ORDER BY closed_at DESC
+          LIMIT $2`,
+            [sinceMs, limit],
+        );
+        const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+        return (res?.rows ?? []).map((row) => ({
+            id: String(row.id),
+            symbol: String(row.symbol),
+            buyExchange: row.buy_exchange,
+            sellExchange: row.sell_exchange,
+            openedAt: Number(row.opened_at),
+            lastSeenAt: Number(row.last_seen_at),
+            closedAt: Number(row.closed_at),
+            lifetimeMs: Number(row.lifetime_ms),
+            scans: Number(row.scans),
+            netBpsAtOpen: Number(row.net_bps_open),
+            peakNetBps: Number(row.peak_net_bps),
+            buyAskAtOpen: Number(row.buy_ask_open),
+            sellBidAtOpen: Number(row.sell_bid_open),
+            sizedQty: num(row.sized_qty),
+            sizedNotionalUsd: num(row.sized_notional_usd),
+            expectedProfitUsd: num(row.expected_profit_usd),
+            buyRttMs: num(row.buy_rtt_ms),
+            sellRttMs: num(row.sell_rtt_ms),
+        }));
     }
 
     /** Like query(), but throws instead of swallowing: use where a missing DB must stop the action. */

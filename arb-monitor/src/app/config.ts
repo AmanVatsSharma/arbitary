@@ -51,6 +51,21 @@ export interface AppConfig {
   instrumentsVolumeIntervalMs: number;
   /** How often the list of tradable symbols is read (ms). */
   instrumentsCatalogIntervalMs: number;
+  /** The arbitrage scanner (read-only, public data): switch, how often it scans, and what it refuses to trust. */
+  scannerEnabled: boolean;
+  scannerIntervalMs: number;
+  /** A price older than this (ms) is ignored. */
+  scannerMaxAgeMs: number;
+  /** A leg with less 24h volume (USDT) than this is flagged thin. */
+  scannerMinVolumeUsd: number;
+  /** A gross gap wider than this (bps) is flagged suspicious: usually the same ticker on two different assets. */
+  scannerMaxGrossBps: number;
+  /** A venue whose own bid-ask gap is wider than this (bps) is flagged. */
+  scannerMaxSpreadBps: number;
+  /** The most (USDT of buying) the depth sizing considers per opportunity: the per-order cap. */
+  scannerMaxNotionalUsd: number;
+  /** How many profitable opportunities get their order books read on each scan. */
+  scannerDepthCandidates: number;
 }
 
 function num(name: string, fallback: number): number {
@@ -99,6 +114,14 @@ export const appConfig: AppConfig = {
   instrumentsPriceIntervalMs: num('INSTRUMENTS_PRICE_INTERVAL_MS', 3_000),
   instrumentsVolumeIntervalMs: num('INSTRUMENTS_VOLUME_INTERVAL_MS', 30_000),
   instrumentsCatalogIntervalMs: num('INSTRUMENTS_CATALOG_INTERVAL_MS', 30 * 60_000),
+  scannerEnabled: (process.env.SCANNER_ENABLED ?? 'true').toLowerCase() !== 'false',
+  scannerIntervalMs: num('SCANNER_INTERVAL_MS', 3_000),
+  scannerMaxAgeMs: num('SCANNER_MAX_AGE_MS', 10_000),
+  scannerMinVolumeUsd: num('SCANNER_MIN_VOLUME_USD', 250_000),
+  scannerMaxGrossBps: num('SCANNER_MAX_GROSS_BPS', 300),
+  scannerMaxSpreadBps: num('SCANNER_MAX_SPREAD_BPS', 50),
+  scannerMaxNotionalUsd: num('SCANNER_MAX_NOTIONAL_USD', 250),
+  scannerDepthCandidates: num('SCANNER_DEPTH_CANDIDATES', 8),
 };
 
 export interface ExchangeProbeTarget {

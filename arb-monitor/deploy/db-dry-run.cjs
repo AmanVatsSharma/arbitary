@@ -16,7 +16,7 @@ const { CredentialsRepository } = require('./dist-temp/src/app/settings/credenti
 const { LimitsService } = require('./dist-temp/src/app/settings/limits.service');
 const { AuditService } = require('./dist-temp/src/app/settings/audit.service');
 
-const NEW_TABLES = ['arb_credentials', 'arb_settings', 'arb_audit_log'];
+const NEW_TABLES = ['arb_credentials', 'arb_settings', 'arb_audit_log', 'arb_shadow'];
 const ALL_TABLES = ['arb_orders', 'arb_fills', 'arb_pnl_reports', ...NEW_TABLES];
 
 async function snapshot(client) {
@@ -60,7 +60,7 @@ async function snapshot(client) {
     for (const t of ALL_TABLES) assert.ok(after.tables.includes(t), `missing table ${t}`);
     assert.ok(after.ordersHasNotional, 'arb_orders.notional_usd missing');
     assert.ok(after.credentialsHasPassphrase, 'arb_credentials.api_passphrase_enc missing');
-    ok('all six tables exist, arb_orders.notional_usd and arb_credentials.api_passphrase_enc added');
+    ok('all seven tables exist (arb_shadow is new), arb_orders.notional_usd and arb_credentials.api_passphrase_enc added');
 
     await db.saveOrder({ id: 'dry-1', exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002, status: 'submitted', requestedSize: 0.002, filledSize: 0, notionalUsd: 120 });
     await db.saveOrder({ id: 'dry-1', exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002, status: 'filled', requestedSize: 0.002, filledSize: 0.002, avgFillPrice: 60000, notionalUsd: 120 });
@@ -150,6 +150,21 @@ async function snapshot(client) {
     assert.equal(recent.length, 1, 'audit row was not written (error was swallowed)');
     assert.ok(!JSON.stringify(recent).includes('must-be-redacted'), 'secret leaked into audit log');
     ok('audit record/recent, secret redacted', `(ip shown as ${recent[0].ip})`);
+
+    // Arbitrage scanner: closed shadow records (what it saw, never trades).
+    const t0 = Date.now();
+    const shadow = { id: 'dry-sh1', symbol: 'XYZUSDT', buyExchange: 'kucoin', sellExchange: 'mexc', openedAt: t0 - 6000, lastSeenAt: t0 - 3000, closedAt: t0, lifetimeMs: 3000, scans: 2, netBpsAtOpen: 4.2, peakNetBps: 6.1, buyAskAtOpen: 99.95, sellBidAtOpen: 100.5, sizedQty: 5, sizedNotionalUsd: 500, expectedProfitUsd: 1.9, buyRttMs: 140, sellRttMs: 13 };
+    await db.saveShadow(shadow);
+    await db.saveShadow({ ...shadow, id: 'dry-sh2', closedAt: t0 - 1000, sizedQty: null, sizedNotionalUsd: null, expectedProfitUsd: null, buyRttMs: null, sellRttMs: null });
+    await db.saveShadow(shadow); // the same id again: ignored, not an error, not a duplicate
+    const loaded = await db.loadShadow(t0 - 3_600_000, 10);
+    assert.equal(loaded.length, 2, 'two shadow records (the repeat was ignored)');
+    assert.equal(loaded[0].id, 'dry-sh1', 'newest closed first');
+    assert.deepEqual(loaded[0], shadow, 'every field round-trips');
+    assert.equal(loaded[1].sizedQty, null, 'a missing size stays null, not 0');
+    assert.equal(loaded[1].buyRttMs, null, 'a missing delay stays null, not 0');
+    assert.equal((await db.loadShadow(t0 + 1000, 10)).length, 0, 'the since-time filter works');
+    ok('arb_shadow: save, ignore a repeat, load newest first, nulls and the time filter', `(${loaded.length} rows)`);
   } catch (e) {
     console.error('\nDRY RUN FAILED after steps:', steps.length, '\n', e && e.stack ? e.stack : e);
     await client.query('ROLLBACK').catch(() => undefined);

@@ -164,6 +164,13 @@ export class InstrumentsService implements OnModuleInit, OnModuleDestroy {
     return s && entry ? this.info(s, entry) : null;
   }
 
+  /** Every listed symbol of an exchange with its latest price (for the arbitrage scanner); empty until the catalog has loaded. */
+  all(exchange: ExchangeType): InstrumentInfo[] {
+    const s = this.live(exchange);
+    if (!s || !s.catalogLoaded) return [];
+    return [...s.catalog.values()].map((entry) => this.info(s, entry));
+  }
+
   listed(exchange: ExchangeType, symbol: string): boolean {
     const s = this.live(exchange);
     return !!s && s.catalogLoaded && s.catalog.has(symbol);

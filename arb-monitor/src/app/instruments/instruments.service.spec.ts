@@ -98,6 +98,25 @@ describe('InstrumentsService lookups', () => {
   });
 });
 
+describe('InstrumentsService all (what the arbitrage scanner reads)', () => {
+  it('returns every listed symbol of an exchange with its price and age, not just the first page of a search', async () => {
+    const { svc, clock } = await loaded([source('binance')]);
+    clock.t += 700;
+    const all = svc.all('binance');
+    expect(all.map((i) => i.symbol).sort()).toEqual(['BTCUSDT', 'ETHFIUSDT', 'ETHUSDT', 'SOLUSDT']);
+    expect(all.find((i) => i.symbol === 'ETHUSDT')).toMatchObject({ bid: 2500, ask: 2501, ageMs: 700 });
+    expect(all.find((i) => i.symbol === 'ETHFIUSDT')).toMatchObject({ bid: null, ask: null, ageMs: null }); // listed, no price yet
+  });
+
+  it('is empty before the catalog has loaded, for an unknown exchange, and when the service is switched off', async () => {
+    const { svc } = make([source('binance')]);
+    expect(svc.all('binance')).toEqual([]);
+    expect((await loaded([source('binance')])).svc.all('okx')).toEqual([]);
+    const off = await loaded([source('binance')], { enabled: false });
+    expect(off.svc.all('binance')).toEqual([]);
+  });
+});
+
 describe('InstrumentsService search', () => {
   const withVolumes = () =>
     source('binance', {
