@@ -35,7 +35,8 @@ export function PairResultView({
   pair: PairResult | null;
   error: ApiError | null;
   onReset: () => void;
-  onCloseExposure: (close: { exchange: string; side: 'buy' | 'sell'; size: number }) => void;
+  /** The closing order, with the market it is in, so it is never placed on whatever symbol the page shows by then. */
+  onCloseExposure: (close: { exchange: string; side: 'buy' | 'sell'; size: number; symbol: string }) => void;
 }) {
   if (pair) {
     const ok = pair.outcome === 'filled_both';
@@ -84,7 +85,7 @@ export function PairResultView({
             </div>
             <p>{pair.exposure.description}</p>
             {pair.exposure.close && (
-              <Button variant="primary" onClick={() => onCloseExposure(pair.exposure!.close!)}>
+              <Button variant="primary" onClick={() => onCloseExposure({ ...pair.exposure!.close!, symbol: pair.symbol })}>
                 Review the closing order
               </Button>
             )}

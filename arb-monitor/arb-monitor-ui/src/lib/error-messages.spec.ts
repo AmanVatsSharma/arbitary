@@ -1,5 +1,5 @@
 import { ApiError } from './api';
-import { describeError, isOutcomeUncertain } from './error-messages';
+import { describeError, isOutcomeUncertain, shortReason } from './error-messages';
 
 const err = (code: string, message = 'm', violations: string[] = []) => new ApiError(422, code, message, violations);
 
@@ -53,6 +53,19 @@ describe('describeError', () => {
   });
   it('shows the backend message for unknown codes', () => {
     expect(describeError(err('something_new', 'Details here'))).toMatchObject({ title: 'Request failed', detail: 'Details here' });
+  });
+
+  it('titles the market data and price list failures instead of calling them a generic request failure', () => {
+    expect(describeError(err('market_data_unavailable', 'OKX: timed out after 10000 ms')).title).toBe('Market data unavailable');
+    expect(describeError(err('market_data_disabled', 'off')).title).toBe('Market data is switched off');
+    expect(describeError(err('catalog_unavailable', 'x')).title).toBe('Prices unavailable');
+    expect(describeError(err('instrument_not_found', 'x')).title).toBe('Not listed');
+  });
+
+  it('gives a one-line reason for chips and overlays: the server sentence when it is short, else the title', () => {
+    expect(shortReason(err('market_data_unavailable', 'OKX: timed out after 10000 ms'))).toBe('OKX: timed out after 10000 ms');
+    expect(shortReason(err('market_data_unavailable', 'x'.repeat(200)))).toBe('Market data unavailable');
+    expect(shortReason(new Error('boom'))).toBe('Something went wrong');
   });
   it('handles non-ApiError values without leaking internals', () => {
     expect(describeError(new Error('secret stack'))).toMatchObject({ title: 'Something went wrong', severity: 'error' });

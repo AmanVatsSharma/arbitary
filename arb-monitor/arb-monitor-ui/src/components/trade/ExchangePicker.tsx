@@ -7,35 +7,31 @@ import { SegmentedControl } from '../ui';
 import styles from './trade.module.css';
 
 /**
- * Which exchange the ticket, open orders and balances refer to. An exchange that cannot take an order right now
- * (not connected, orders switched off) is disabled, and the line underneath says why, so nothing is a mystery.
+ * Which exchange the chart, order book, ticket and open orders refer to. Every exchange can be chosen, since looking at
+ * its market needs no key; when the chosen one cannot take an order (not connected, orders switched off) the line
+ * underneath says why, so a disabled ticket is never a mystery.
  */
 export function ExchangePicker({
   statuses,
   value,
   onChange,
+  label = 'Exchange',
 }: {
   statuses: ExchangeStatus[] | null;
   value: ExchangeType;
   onChange: (exchange: ExchangeType) => void;
+  label?: string;
 }) {
   const options = pickerOptions(statuses);
-  const unavailable = options.filter((o) => o.disabled && o.reason !== null && o.value !== value);
+  const chosen = options.find((o) => o.value === value);
   return (
     <div className={styles.picker}>
       <div className={styles.pickerRow}>
-        <span className={styles.fieldLabel}>Exchange</span>
-        <SegmentedControl
-          ariaLabel="Exchange"
-          value={value}
-          onChange={onChange}
-          options={options.map((o) => ({ value: o.value, label: o.label, disabled: o.disabled && o.value !== value }))}
-        />
+        <span className={styles.fieldLabel}>{label}</span>
+        <SegmentedControl ariaLabel="Exchange" value={value} onChange={onChange} options={options.map((o) => ({ value: o.value, label: o.label }))} />
       </div>
-      {unavailable.length > 0 && (
-        <p className={styles.pickerNote}>
-          {unavailable.map((o) => `${o.label}: ${o.reason?.toLowerCase()}`).join('. ')}.
-        </p>
+      {statuses !== null && chosen && chosen.reason !== null && (
+        <p className={styles.pickerNote}>{`Orders on ${chosen.label}: ${chosen.reason.toLowerCase()}. Its chart and prices work without a key.`}</p>
       )}
     </div>
   );

@@ -36,3 +36,36 @@
   font-size: 15px;
   font-weight: 600;
 }
+
+/* ───────── All instruments ───────── */
+.browserSearch {
+  padding: 12px 16px 4px;
+}
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+}
+.searchRow > :last-child {
+  flex: 1;
+}
+.browserPad {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.browserFoot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.openLink {
+  font-size: 12px;
+  color: var(--accent);
+}
+.openLink:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}

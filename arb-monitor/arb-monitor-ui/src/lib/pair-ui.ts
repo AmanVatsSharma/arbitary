@@ -42,8 +42,23 @@ export function pairPreview(
   size: number,
   now: number = Date.now(),
 ): PairPreview {
-  const buyAsk = referencePrice(quotes, buy, 'buy', now)?.price ?? null;
-  const sellBid = referencePrice(quotes, sell, 'sell', now)?.price ?? null;
+  return pairPreviewFromPrices(
+    referencePrice(quotes, buy, 'buy', now)?.price ?? null,
+    referencePrice(quotes, sell, 'sell', now)?.price ?? null,
+    buy,
+    sell,
+    size,
+  );
+}
+
+/** The same preview from prices obtained any other way (the per-symbol snapshot); null prices mean "not ready". */
+export function pairPreviewFromPrices(
+  buyAsk: number | null,
+  sellBid: number | null,
+  buy: ExchangeType,
+  sell: ExchangeType,
+  size: number,
+): PairPreview {
   if (buyAsk === null || sellBid === null || !(Number.isFinite(size) && size > 0)) return { ...EMPTY, buyAsk, sellBid };
   const feeBuy = DEFAULT_FEE_BPS[buy];
   const feeSell = DEFAULT_FEE_BPS[sell];
@@ -63,6 +78,10 @@ export interface PairProblemInput {
   sell: ExchangeType;
   symbol: string;
   allowedSymbols: string[];
+  /** Any symbol an exchange lists may be traded, not just the allowed list. */
+  allowAnySymbol?: boolean;
+  /** Whether each exchange lists the symbol: true or false once known, undefined while loading. */
+  listed?: { buy: boolean | undefined; sell: boolean | undefined };
   size: number;
   preview: PairPreview;
   /** The per-order limit in USD, or null while limits have not loaded. */
@@ -78,7 +97,13 @@ export function pairProblems(i: PairProblemInput): string[] {
   const base = i.symbol.replace(/USDT$/, '');
   if (i.tradableCount < 2) out.push('Two exchanges that are connected and have orders switched on are needed for a two-leg order.');
   if (i.buy === i.sell) out.push('Choose two different exchanges.');
-  if (!i.allowedSymbols.includes(i.symbol)) out.push(`${i.symbol || 'This symbol'} is not in the allowed list. Add it in Settings.`);
+  if (!i.allowedSymbols.includes(i.symbol)) {
+    if (!i.allowAnySymbol) out.push(`${i.symbol || 'This symbol'} is not in the allowed list. Add it in Settings.`);
+    else {
+      if (i.listed?.buy === false) out.push(`${i.symbol} is not listed on ${exchangeLabel(i.buy)}.`);
+      if (i.listed?.sell === false) out.push(`${i.symbol} is not listed on ${exchangeLabel(i.sell)}.`);
+    }
+  }
   if (!(Number.isFinite(i.size) && i.size > 0)) out.push('Enter a size above zero.');
   if (!i.preview.ready && Number.isFinite(i.size) && i.size > 0) out.push('Waiting for a fresh live price on both exchanges.');
   if (i.maxOrderUsd !== null) {

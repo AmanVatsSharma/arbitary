@@ -1,0 +1,118 @@
+.wrap {
+  position: relative;
+}
+
+.pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 320px;
+  z-index: 50;
+  max-height: 360px;
+  overflow: auto;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-dialog);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.chipsLabel {
+  width: 100%;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.chip {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  border-radius: var(--radius-control);
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.chip:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.list {
+  list-style: none;
+}
+
+.opt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.optActive {
+  background: var(--accent-dim);
+}
+.optSelected .sym {
+  color: var(--accent);
+}
+.sym {
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.base {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+.price {
+  color: var(--text-primary);
+  text-align: right;
+}
+.vol {
+  min-width: 96px;
+  color: var(--text-tertiary);
+  text-align: right;
+}
+
+.star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-control);
+  color: var(--text-tertiary);
+}
+.star:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+.starOn {
+  color: var(--accent);
+}
+
+.foot {
+  position: sticky;
+  bottom: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.note {
+  padding: 14px 10px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}

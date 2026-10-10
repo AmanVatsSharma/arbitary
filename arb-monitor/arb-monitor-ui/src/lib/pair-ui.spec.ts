@@ -1,5 +1,5 @@
 import type { ExchangeStatus } from '../hooks/useExchangeStatus';
-import { defaultPair, describeLeg, outcomeHeadline, pairBody, pairPreview, pairProblems, POLICY_OPTIONS, tradableExchanges } from './pair-ui';
+import { defaultPair, describeLeg, outcomeHeadline, pairBody, pairPreview, pairPreviewFromPrices, pairProblems, POLICY_OPTIONS, tradableExchanges } from './pair-ui';
 
 const status = (exchange: ExchangeStatus['exchange'], tradable: boolean): ExchangeStatus => ({
   exchange, label: exchange, connected: tradable, keyHint: null, verifiedAt: null, permissions: null,
@@ -106,5 +106,54 @@ describe('words for the result', () => {
     expect(describeLeg({ exchange: 'binance', side: 'sell', state: 'not_sent', filledSize: 0 } as never)).toMatch(/not sent/i);
     expect(describeLeg({ exchange: 'okx', side: 'buy', state: 'open', filledSize: 0 } as never)).toMatch(/not filled yet|still open/i);
     expect(describeLeg({ exchange: 'okx', side: 'buy', state: 'partial', filledSize: 0.004 } as never)).toMatch(/Partly bought 0\.004 on OKX/);
+  });
+});
+
+describe('pairPreviewFromPrices (any symbol, prices from any source)', () => {
+  it('gives the same result as the quote-based preview for the same prices', () => {
+    const fromQuotes = pairPreview([quote('okx', 59_990, 60_000), quote('binance', 60_200, 60_210)] as never, 'okx', 'binance', 0.01, NOW);
+    expect(pairPreviewFromPrices(60_000, 60_200, 'okx', 'binance', 0.01)).toEqual(fromQuotes);
+  });
+
+  it('is not ready, and invents nothing, when either price is missing or the size is not positive', () => {
+    expect(pairPreviewFromPrices(null, 60_200, 'okx', 'binance', 0.01)).toMatchObject({ ready: false, buyAsk: null, sellBid: 60_200, netBps: null });
+    expect(pairPreviewFromPrices(60_000, null, 'okx', 'binance', 0.01)).toMatchObject({ ready: false, sellBid: null });
+    expect(pairPreviewFromPrices(60_000, 60_200, 'okx', 'binance', 0).ready).toBe(false);
+  });
+
+  it('works for a cheap coin, where prices are far below one dollar', () => {
+    const p = pairPreviewFromPrices(0.0966, 0.0968, 'mexc', 'kucoin', 1000);
+    expect(p.ready).toBe(true);
+    expect(p.grossUsd).toBeCloseTo(0.2, 9);
+  });
+});
+
+describe('pairProblems with any-symbol on', () => {
+  const ready = pairPreviewFromPrices(2500, 2503, 'okx', 'binance', 0.05);
+  const base = {
+    tradableCount: 2, buy: 'okx' as const, sell: 'binance' as const, symbol: 'ETHUSDT', allowedSymbols: ['BTCUSDT'],
+    size: 0.05, preview: ready, maxOrderUsd: 1000, usdtOnBuy: 5000 as number | null, baseOnSell: 1 as number | null,
+  };
+
+  it('accepts a symbol outside the list when the switch is on and both exchanges list it', () => {
+    expect(pairProblems({ ...base, allowAnySymbol: true, listed: { buy: true, sell: true } })).toEqual([]);
+  });
+
+  it('still refuses it when the switch is off', () => {
+    expect(pairProblems({ ...base, allowAnySymbol: false }).join(' ')).toMatch(/allowed list/i);
+    expect(pairProblems(base).join(' ')).toMatch(/allowed list/i);
+  });
+
+  it('names the exchange that does not list the symbol', () => {
+    expect(pairProblems({ ...base, allowAnySymbol: true, listed: { buy: true, sell: false } }).join(' ')).toMatch(/ETHUSDT is not listed on Binance/);
+    expect(pairProblems({ ...base, allowAnySymbol: true, listed: { buy: false, sell: true } }).join(' ')).toMatch(/ETHUSDT is not listed on OKX/);
+  });
+
+  it('does not complain about listing while it is still unknown', () => {
+    expect(pairProblems({ ...base, allowAnySymbol: true, listed: { buy: undefined, sell: undefined } })).toEqual([]);
+  });
+
+  it('does not need a listing for a symbol on the always-allowed list', () => {
+    expect(pairProblems({ ...base, symbol: 'BTCUSDT', allowAnySymbol: true, listed: { buy: false, sell: false } })).toEqual([]);
   });
 });

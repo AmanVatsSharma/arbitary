@@ -6,16 +6,22 @@ function errorsOf(r: LimitsFormResult) {
   return r.errors;
 }
 
-const valid: LimitsFormInput = { symbols: 'BTCUSDT', maxOrderUsd: '250', maxDailyUsd: '1000' };
+const valid: LimitsFormInput = {
+  symbols: 'BTCUSDT', maxOrderUsd: '250', maxDailyUsd: '1000',
+  allowAnySymbol: true, maxSpreadBps: '50', minVolume24hUsd: '250000',
+};
 
 describe('parseLimitsForm', () => {
   it('accepts valid input and normalises symbols', () => {
-    const r = parseLimitsForm({ symbols: ' btcusdt, ethusdt ,BTCUSDT,', maxOrderUsd: '250.5', maxDailyUsd: '1000' });
-    expect(r).toEqual({ ok: true, value: { symbols: ['BTCUSDT', 'ETHUSDT'], maxOrderUsd: 250.5, maxDailyUsd: 1000 } });
+    const r = parseLimitsForm({ ...valid, symbols: ' btcusdt, ethusdt ,BTCUSDT,', maxOrderUsd: '250.5' });
+    expect(r).toEqual({
+      ok: true,
+      value: { symbols: ['BTCUSDT', 'ETHUSDT'], maxOrderUsd: 250.5, maxDailyUsd: 1000, allowAnySymbol: true, maxSpreadBps: 50, minVolume24hUsd: 250000 },
+    });
   });
 
-  it('requires at least one symbol', () => {
-    const r = parseLimitsForm({ ...valid, symbols: ' , ' });
+  it('requires at least one symbol when any-symbol is off', () => {
+    const r = parseLimitsForm({ ...valid, allowAnySymbol: false, symbols: ' , ' });
     expect(errorsOf(r).symbols).toMatch(/at least one/i);
   });
 
@@ -58,8 +64,32 @@ describe('parseLimitsForm', () => {
   });
 
   it('reports every bad field at once', () => {
-    const r = parseLimitsForm({ symbols: '', maxOrderUsd: 'x', maxDailyUsd: 'y' });
-    expect(Object.keys(errorsOf(r)).sort()).toEqual(['maxDailyUsd', 'maxOrderUsd', 'symbols']);
+    const r = parseLimitsForm({ symbols: '', maxOrderUsd: 'x', maxDailyUsd: 'y', allowAnySymbol: false, maxSpreadBps: 'z', minVolume24hUsd: 'w' });
+    expect(Object.keys(errorsOf(r)).sort()).toEqual(['maxDailyUsd', 'maxOrderUsd', 'maxSpreadBps', 'minVolume24hUsd', 'symbols']);
+  });
+
+  it('needs no symbol list when any-symbol is on', () => {
+    const r = parseLimitsForm({ ...valid, allowAnySymbol: true, symbols: '' });
+    expect(r).toEqual({ ok: true, value: expect.objectContaining({ symbols: [], allowAnySymbol: true }) });
+  });
+
+  it.each([['empty', ''], ['zero', '0'], ['above 1000', '1001'], ['text', 'wide'], ['negative', '-3']])(
+    'rejects a %s spread limit',
+    (_label, text) => {
+      expect(errorsOf(parseLimitsForm({ ...valid, maxSpreadBps: text })).maxSpreadBps).toBeTruthy();
+    },
+  );
+
+  it.each([['empty', ''], ['text', 'lots'], ['negative', '-1'], ['above the ceiling', '1000000001']])(
+    'rejects a %s volume floor',
+    (_label, text) => {
+      expect(errorsOf(parseLimitsForm({ ...valid, minVolume24hUsd: text })).minVolume24hUsd).toBeTruthy();
+    },
+  );
+
+  it('accepts a zero volume floor, which switches the rule off, and decimals in the spread', () => {
+    const r = parseLimitsForm({ ...valid, minVolume24hUsd: '0', maxSpreadBps: '12.5' });
+    expect(r).toEqual({ ok: true, value: expect.objectContaining({ minVolume24hUsd: 0, maxSpreadBps: 12.5 }) });
   });
 });
 

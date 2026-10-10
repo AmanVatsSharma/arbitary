@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { OpenOrder } from '../../hooks/useOpenOrders';
 import { apiFetch } from '../../lib/api';
 import type { ExchangeType } from '@arb-monitor/shared-types';
 import { describeError, type UserFacingError } from '../../lib/error-messages';
 import { exchangeLabel } from '../../lib/exchange-meta';
-import { fmtDecimal, fmtPrice, fmtUtcDateTime } from '../../lib/format';
+import { fmtDecimal, fmtUtcDateTime } from '../../lib/format';
+import { fmtInstrumentPrice } from '../../lib/instruments';
 import { statusLabel, statusTone } from '../../lib/order-status';
 import type { Resource } from '../../lib/use-resource';
 import { pushToast } from '../../lib/toast-store';
@@ -21,22 +22,38 @@ export function OpenOrders({
   connected,
   resource,
   onChanged,
+  cancelRequest,
 }: {
   exchange: ExchangeType;
   connected: boolean | null;
   resource: Resource<OpenOrder[]>;
   onChanged: () => void;
+  /** Asks for the cancel confirmation of one order (the chart's cancel box); each request has its own nonce. */
+  cancelRequest?: { nonce: number; id: string } | null;
 }) {
   const [target, setTarget] = useState<OpenOrder | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<UserFacingError | null>(null);
+
+  // The same confirmation as the row's own cancel button, opened for an order chosen elsewhere (on the chart).
+  useEffect(() => {
+    if (!cancelRequest) return;
+    const order = resource.data?.find((o) => o.id === cancelRequest.id);
+    if (order) {
+      setError(null);
+      setTarget(order);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cancelRequest?.nonce]);
 
   async function cancelOrder() {
     if (!target) return;
     setCancelling(true);
     setError(null);
     try {
-      await apiFetch(`/api/trades/cancel/${encodeURIComponent(target.id)}?exchange=${exchange}`, { method: 'POST' });
+      // The order's own market goes along: orders are no longer all in the default symbol, and the exchange needs it.
+      const symbolPart = target.symbol ? `&symbol=${encodeURIComponent(target.symbol)}` : '';
+      await apiFetch(`/api/trades/cancel/${encodeURIComponent(target.id)}?exchange=${exchange}${symbolPart}`, { method: 'POST' });
       setTarget(null);
       pushToast({ kind: 'success', title: 'Order cancelled' });
       onChanged();
@@ -103,7 +120,7 @@ export function OpenOrders({
                     <td className={o.side === 'buy' ? 'buy' : 'sell'}>{o.side === 'buy' ? 'Buy' : 'Sell'}</td>
                     <td>{o.type === 'market' ? 'Market' : 'Limit'}</td>
                     <td className={table.n}>{fmtDecimal(o.size)}</td>
-                    <td className={table.n}>{o.price !== undefined ? fmtPrice(o.price) : '-'}</td>
+                    <td className={table.n}>{o.price !== undefined ? fmtInstrumentPrice(o.price) : '-'}</td>
                     <td className={table.n}>{fmtDecimal(o.filledSize)}</td>
                     <td>
                       <Badge tone={statusTone(o.status)}>{statusLabel(o.status)}</Badge>

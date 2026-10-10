@@ -41,6 +41,14 @@
   --ex-kucoin: #199e70;
   --ex-mexc: #c98500;
 
+  /* Chart indicator lines: neutral categorical colours that avoid the buy/sell and warning meanings. */
+  --chart-1: #5b9dff;
+  --chart-2: #b794f6;
+  --chart-3: #2dd4bf;
+  --chart-4: #f59ec7;
+  --chart-5: #9fb3c8;
+  --chart-6: #d6a56b;
+
   /* Type */
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-num: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Consolas, monospace;

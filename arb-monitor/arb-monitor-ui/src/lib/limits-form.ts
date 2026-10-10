@@ -8,9 +8,12 @@ export interface LimitsFormInput {
   symbols: string;
   maxOrderUsd: string;
   maxDailyUsd: string;
+  allowAnySymbol: boolean;
+  maxSpreadBps: string;
+  minVolume24hUsd: string;
 }
 
-export type LimitsField = keyof LimitsFormInput;
+export type LimitsField = Exclude<keyof LimitsFormInput, 'allowAnySymbol'>;
 export type LimitsFormResult =
   | { ok: true; value: OrderLimits }
   | { ok: false; errors: Partial<Record<LimitsField, string>> };
@@ -19,6 +22,8 @@ const SYMBOL_RE = /^[A-Z0-9]{2,15}USDT$/;
 const AMOUNT_RE = /^\d+(\.\d+)?$/;
 const MAX_USD = 10_000_000;
 const MAX_SYMBOLS = 20;
+const MAX_SPREAD_BPS = 1000;
+const MAX_VOLUME_FLOOR_USD = 1_000_000_000;
 
 const splitSymbols = (text: string) =>
   text
@@ -38,11 +43,21 @@ function amount(text: string, label: string): { value: number } | { error: strin
   return { value };
 }
 
+/** A non-negative number up to a ceiling, for the thin-market thresholds. */
+function bounded(text: string, label: string, min: number, max: number): { value: number } | { error: string } {
+  const t = text.trim();
+  const value = AMOUNT_RE.test(t) ? Number(t) : NaN;
+  if (!Number.isFinite(value) || value < min || value > max) {
+    return { error: `${label} must be a number from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}` };
+  }
+  return { value };
+}
+
 export function parseLimitsForm(input: LimitsFormInput): LimitsFormResult {
   const errors: Partial<Record<LimitsField, string>> = {};
 
   const symbols = [...new Set(splitSymbols(input.symbols))];
-  if (symbols.length === 0) errors.symbols = 'At least one symbol is required';
+  if (symbols.length === 0 && !input.allowAnySymbol) errors.symbols = 'At least one symbol is required';
   else if (symbols.length > MAX_SYMBOLS) errors.symbols = `At most ${MAX_SYMBOLS} symbols are allowed`;
   else {
     const bad = symbols.find((s) => !SYMBOL_RE.test(s));
@@ -57,8 +72,23 @@ export function parseLimitsForm(input: LimitsFormInput): LimitsFormResult {
     errors.maxOrderUsd = 'Max per order cannot exceed the max daily total';
   }
 
-  if (Object.keys(errors).length > 0 || !('value' in order) || !('value' in daily)) {
+  const spread = bounded(input.maxSpreadBps, 'Max spread', 1, MAX_SPREAD_BPS);
+  const volume = bounded(input.minVolume24hUsd, 'Min 24h volume', 0, MAX_VOLUME_FLOOR_USD);
+  if ('error' in spread) errors.maxSpreadBps = spread.error;
+  if ('error' in volume) errors.minVolume24hUsd = volume.error;
+
+  if (Object.keys(errors).length > 0 || !('value' in order) || !('value' in daily) || !('value' in spread) || !('value' in volume)) {
     return { ok: false, errors };
   }
-  return { ok: true, value: { symbols, maxOrderUsd: order.value, maxDailyUsd: daily.value } };
+  return {
+    ok: true,
+    value: {
+      symbols,
+      maxOrderUsd: order.value,
+      maxDailyUsd: daily.value,
+      allowAnySymbol: input.allowAnySymbol,
+      maxSpreadBps: spread.value,
+      minVolume24hUsd: volume.value,
+    },
+  };
 }

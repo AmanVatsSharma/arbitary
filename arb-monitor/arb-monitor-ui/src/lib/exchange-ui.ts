@@ -15,13 +15,16 @@ export function notTradableReason(s: ExchangeStatus | undefined): string | null 
 
 const isExchange = (v: string | null): v is ExchangeType => v !== null && (EXCHANGE_ORDER as string[]).includes(v);
 
-/** Keeps the requested exchange when it can trade, else the first that can, else a valid request, else Binance. */
+/**
+ * The exchange the terminal shows. Any exchange can be looked at (charts, order book and prices are public, no key
+ * needed), so a valid request is always kept; only the ticket cares whether it can trade. With no request, start on the
+ * first exchange that can trade, else Binance.
+ */
 export function pickExchange(statuses: ExchangeStatus[] | null, requested: string | null): ExchangeType {
+  if (isExchange(requested)) return requested;
   const list = statuses ?? [];
-  if (isExchange(requested) && list.some((s) => s.exchange === requested && tradable(s))) return requested;
   const first = EXCHANGE_ORDER.find((e) => list.some((s) => s.exchange === e && tradable(s)));
-  if (first) return first as ExchangeType;
-  return isExchange(requested) ? requested : 'binance';
+  return (first as ExchangeType | undefined) ?? 'binance';
 }
 
 export interface PickerOption {

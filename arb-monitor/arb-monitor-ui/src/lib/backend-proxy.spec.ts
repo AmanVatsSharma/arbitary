@@ -92,6 +92,6 @@ describe('proxyToBackend path safety', () => {
 });
 
 describe('isAllowedPrefix', () => {
-  it.each(['settings', 'execution', 'trades', 'portfolio', 'analytics'])('allows %s', (p) => expect(isAllowedPrefix(p)).toBe(true));
+  it.each(['settings', 'execution', 'trades', 'portfolio', 'analytics', 'instruments', 'market'])('allows %s', (p) => expect(isAllowedPrefix(p)).toBe(true));
   it.each(['risk', 'auto-trade', 'reports', '..', '', 'stream'])('rejects %p', (p) => expect(isAllowedPrefix(p)).toBe(false));
 });

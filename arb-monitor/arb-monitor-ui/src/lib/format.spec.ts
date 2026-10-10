@@ -1,4 +1,4 @@
-import { fmtFixed, fmtMoney, fmtMsOrDash, fmtSignedMoney, fmtUtcDateTime } from './format';
+import { fmtFixed, fmtMoney, fmtMoneyWhole, fmtMsOrDash, fmtSignedMoney, fmtUtcDateTime } from './format';
 
 describe('fmtMoney', () => {
   it('writes exact amounts without abbreviation', () => {
@@ -55,5 +55,13 @@ describe('fmtFixed', () => {
     expect(fmtFixed(120.4)).toBe('120.40');
     expect(fmtFixed(1234567.891)).toBe('1,234,567.89');
     expect(fmtFixed(0.5, 4)).toBe('0.5000');
+  });
+});
+
+describe('fmtMoneyWhole', () => {
+  it('writes the exact dollar amount without cents or abbreviation', () => {
+    expect(fmtMoneyWhole(143891987.42)).toBe('$143,891,987');
+    expect(fmtMoneyWhole(250000)).toBe('$250,000');
+    expect(fmtMoneyWhole(0)).toBe('$0');
   });
 });

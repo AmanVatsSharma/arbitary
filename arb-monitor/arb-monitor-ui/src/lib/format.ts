@@ -38,6 +38,11 @@ export function fmtMoney(v: number): string {
   return v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 }
 
+/** Exact whole-dollar amount ($143,891,987), for volumes where cents would only be noise. Never abbreviates. */
+export function fmtMoneyWhole(v: number): string {
+  return v.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+}
+
 /** "2026-10-04 12:03 UTC", or '' for an unparseable value. */
 export function fmtUtcDateTime(value: string | number | Date): string {
   const d = new Date(value);

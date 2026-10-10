@@ -39,6 +39,10 @@ const TITLES: Record<string, string> = {
   invalid_input: 'Invalid input',
   invalid_limits: 'Invalid input',
   base_url_not_allowed: 'Invalid input',
+  market_data_unavailable: 'Market data unavailable',
+  market_data_disabled: 'Market data is switched off',
+  catalog_unavailable: 'Prices unavailable',
+  instrument_not_found: 'Not listed',
 };
 
 /** Server failures that are decided before any order is sent to Binance, so retrying cannot double-trade. */
@@ -81,4 +85,10 @@ export function describeError(err: unknown): UserFacingError {
     return { title: 'Order not confirmed', detail: err.message, severity: 'warning' };
   }
   return { title: TITLES[err.code] ?? 'Request failed', detail: err.message, severity: 'error' };
+}
+
+/** One line for a chip or an overlay: the server's own sentence when it is short ("OKX: timed out after 10000 ms"), else the title. */
+export function shortReason(err: unknown): string {
+  const d = describeError(err);
+  return err instanceof ApiError && d.detail.length > 0 && d.detail.length <= 80 ? d.detail : d.title;
 }

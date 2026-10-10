@@ -4,18 +4,20 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import type { ExchangeType } from '@arb-monitor/shared-types';
 import type { PortfolioSummary } from '../../hooks/useAccount';
 import type { OrderLimits } from '../../hooks/useLimits';
+import { useInstrument } from '../../hooks/useInstruments';
 import { useNow } from '../../hooks/useNow';
 import type { Usage } from '../../hooks/useUsage';
 import { ApiError, apiFetch } from '../../lib/api';
 import { describeError, isOutcomeUncertain } from '../../lib/error-messages';
 import { exchangeLabel } from '../../lib/exchange-meta';
-import { fmtDecimal, fmtMoney, fmtPrice } from '../../lib/format';
-import { checkTicket } from '../../lib/order-math';
+import { fmtDecimal, fmtMoney, fmtMoneyWhole } from '../../lib/format';
+import { fmtBps, fmtInstrumentPrice, instrumentLiquidity, instrumentPrice } from '../../lib/instruments';
+import { checkTicket, quickSize } from '../../lib/order-math';
 import { referencePrice } from '../../lib/reference-price';
 import { useDashboardState } from '../../lib/stream-store';
 import { flowReducer, initialFlow, type PlacedOrder } from '../../lib/ticket-flow';
 import { pushToast } from '../../lib/toast-store';
-import { Badge, Button, EmptyState, Field, Input, Panel, SegmentedControl, Select, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, Field, Input, Panel, SegmentedControl, Skeleton } from '../ui';
 import { Plug, TriangleAlert } from '../ui/icons';
 import { OrderResult } from './OrderResult';
 import { ReviewDialog, type ReviewedOrder } from './ReviewDialog';
@@ -33,6 +35,8 @@ const TYPES = [
 export interface OrderTicketProps {
   /** The exchange this ticket places orders on. */
   exchange: ExchangeType;
+  /** The market being traded (for example ETHUSDT), chosen once for the whole Trade page. */
+  symbol: string;
   /** null while the connection status is still loading. */
   connected: boolean | null;
   /** Whether the server has orders switched on for this exchange; null while loading. */
@@ -42,11 +46,14 @@ export interface OrderTicketProps {
   account: PortfolioSummary | null;
   /** Called after every placement attempt so orders, fills, usage and balances refresh. */
   onPlaced: () => void;
-  /** A closing order handed over from a two-leg result: fills in side and size (market) and still needs the usual review. */
-  prefill?: { nonce: number; side: 'buy' | 'sell'; sizeText: string } | null;
+  /**
+   * Values handed to the ticket from elsewhere (a two-leg result's closing order, a click on the chart or the order
+   * book). Only the fields present are filled in, `type` defaults to market, and the order still needs the usual review.
+   */
+  prefill?: { nonce: number; side?: 'buy' | 'sell'; sizeText?: string; type?: 'market' | 'limit'; priceText?: string } | null;
 }
 
-export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage, account, onPlaced, prefill }: OrderTicketProps) {
+export function OrderTicket({ exchange, symbol, connected, ordersEnabled, limits, usage, account, onPlaced, prefill }: OrderTicketProps) {
   const label = exchangeLabel(exchange);
   const quotes = useDashboardState((s) => s.quotes);
   const arbBaseSymbol = useDashboardState((s) => s.arbBaseSymbol);
@@ -54,7 +61,6 @@ export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage,
 
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [type, setType] = useState<'market' | 'limit'>('market');
-  const [symbolChoice, setSymbolChoice] = useState('');
   const [sizeText, setSizeText] = useState('');
   const [priceText, setPriceText] = useState('');
   const [flow, dispatch] = useReducer(flowReducer, initialFlow);
@@ -62,40 +68,55 @@ export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage,
   const inFlight = useRef(false);
 
   // A closing order from a two-leg result arrives pre-filled; the user still reviews and confirms it like any order.
+  const focusPrice = useRef(false);
   useEffect(() => {
     if (!prefill) return;
-    setSide(prefill.side);
-    setType('market');
-    setSizeText(prefill.sizeText);
+    if (prefill.side) setSide(prefill.side);
+    if (prefill.sizeText !== undefined) setSizeText(prefill.sizeText);
+    setType(prefill.type ?? 'market');
+    if (prefill.priceText !== undefined) {
+      setPriceText(prefill.priceText);
+      focusPrice.current = true;
+    }
     dispatch({ type: 'reset' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.nonce]);
+  // After a price arrives from the chart or the order book, put the cursor where the user will check it.
+  useEffect(() => {
+    if (!focusPrice.current || type !== 'limit') return;
+    focusPrice.current = false;
+    const el = document.getElementById('ticket-price');
+    el?.focus();
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [type, prefill?.nonce]);
 
   const trackedSymbol = arbBaseSymbol ? arbBaseSymbol.replace('/', '') : null;
-  const allowed = limits?.symbols ?? [];
-  const symbol = allowed.includes(symbolChoice)
-    ? symbolChoice
-    : trackedSymbol && allowed.includes(trackedSymbol)
-      ? trackedSymbol
-      : (allowed[0] ?? '');
   const baseAsset = symbol.replace(/USDT$/, '');
 
-  const reference = referencePrice(quotes, exchange, side, now);
+  // The live stream prices its own symbol (as the server does first); every other symbol is priced from the
+  // per-symbol snapshot, and only that path is subject to the thin-market rule, exactly as on the server.
+  const instrument = useInstrument(exchange, symbol);
+  const streamPrice = symbol === trackedSymbol ? referencePrice(quotes, exchange, side, now) : null;
+  const snapshotPrice = instrumentPrice(instrument.info, side, instrument.sincePollMs());
+  const reference = streamPrice ?? snapshotPrice;
+  const liquidity = streamPrice ? undefined : instrumentLiquidity(instrument.info);
+
   const check = checkTicket(
     { side, type, symbol, sizeText, priceText },
     {
       limits,
       spentTodayUsd: usage ? usage.spentTodayUsd : null,
       referencePrice: reference ? reference.price : null,
-      trackedSymbol,
       connected: connected === true && ordersEnabled === true,
       exchangeLabel: label,
+      listed: instrument.listed,
+      liquidity,
     },
   );
   const problems = [
     ...check.problems,
     ...(limits ? [] : ['Order limits have not loaded yet.']),
-    ...(symbol === '' && limits ? ['No symbols are allowed. Add one in Settings.'] : []),
+    ...(symbol === '' ? ['Choose a symbol above.'] : []),
   ];
   const canReview = problems.length === 0 && symbol !== '' && check.size !== null;
 
@@ -204,20 +225,10 @@ export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage,
           openReview();
         }}
       >
-        <Field label="Symbol" htmlFor="ticket-symbol">
-          <Select
-            id="ticket-symbol"
-            value={symbol}
-            onChange={(e) => setSymbolChoice(e.target.value)}
-            disabled={allowed.length === 0}
-          >
-            {allowed.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className={styles.symbolLine}>
+          <span className={styles.fieldLabel}>Market</span>
+          <strong className="num">{symbol || 'none chosen'}</strong>
+        </div>
 
         <div>
           <span className={styles.fieldLabel}>Side</span>
@@ -239,6 +250,16 @@ export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage,
             onChange={(e) => setSizeText(e.target.value)}
           />
         </Field>
+        <div className={styles.quickSizes} role="group" aria-label="Fill the size from your balance">
+          {[25, 50, 75, 100].map((pct) => {
+            const size = quickSize(pct, side, available, side === 'buy' ? (type === 'limit' ? check.price : (reference?.price ?? null)) : null);
+            return (
+              <button key={pct} type="button" className={styles.quickSize} disabled={size === null} onClick={() => size !== null && setSizeText(size)} title={size === null ? 'Needs a balance and a price' : `${pct}% of your available ${spendAsset}`}>
+                {pct}%
+              </button>
+            );
+          })}
+        </div>
 
         {type === 'limit' && (
           <Field label="Limit price (USDT)" htmlFor="ticket-price">
@@ -265,12 +286,28 @@ export function OrderTicket({ exchange, connected, ordersEnabled, limits, usage,
             <span className={styles.rowLabel}>{side === 'buy' ? `${label} best ask` : `${label} best bid`}</span>
             <span className={`${styles.rowValue} num`}>
               {reference
-                ? `${fmtPrice(reference.price)} (${Math.round(reference.ageMs / 1000)}s old)`
-                : symbol === trackedSymbol
-                  ? 'Waiting for a live price'
-                  : 'No live price'}
+                ? `${fmtInstrumentPrice(reference.price)} (${Math.round(reference.ageMs / 1000)}s old)`
+                : instrument.listed === false
+                  ? 'Not listed'
+                  : instrument.error?.code === 'catalog_unavailable'
+                    ? 'Prices unavailable'
+                    : 'Waiting for a live price'}
             </span>
           </div>
+          {instrument.info && (
+            <>
+              <div className={styles.row}>
+                <span className={styles.rowLabel}>Spread</span>
+                <span className={`${styles.rowValue} num`}>{fmtBps(instrument.info.spreadBps)}</span>
+              </div>
+              <div className={styles.row}>
+                <span className={styles.rowLabel}>24h volume</span>
+                <span className={`${styles.rowValue} num`}>
+                  {instrument.info.volume24hUsd !== null ? fmtMoneyWhole(instrument.info.volume24hUsd) : '-'}
+                </span>
+              </div>
+            </>
+          )}
           {limits && (
             <div className={styles.row}>
               <span className={styles.rowLabel}>Per-order limit</span>

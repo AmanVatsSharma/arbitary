@@ -44,9 +44,15 @@ describe('pickExchange', () => {
     expect(pickExchange(s, 'okx')).toBe('okx');
   });
 
-  it('falls back to the first exchange that can trade', () => {
+  it('keeps a requested exchange that cannot trade: its charts and prices need no key', () => {
     const s = all({ binance: { connected: true }, okx: { connected: false } });
-    expect(pickExchange(s, 'okx')).toBe('binance');
+    expect(pickExchange(s, 'okx')).toBe('okx');
+  });
+
+  it('starts on the first exchange that can trade when none is asked for, or the ask is not an exchange', () => {
+    const s = all({ binance: { connected: false }, okx: { connected: true, ordersEnabled: true } });
+    expect(pickExchange(s, null)).toBe('okx');
+    expect(pickExchange(s, 'nonsense')).toBe('okx');
   });
 
   it('keeps a valid request, and defaults to binance, when nothing can trade yet', () => {

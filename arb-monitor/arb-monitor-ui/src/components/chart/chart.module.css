@@ -1,0 +1,374 @@
+/* The chart terminal: toolbar, canvas area, legend and floating menus. Colours come from the design tokens only. */
+.root {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  min-width: 0;
+}
+.root:fullscreen {
+  border: 0;
+  border-radius: 0;
+  height: 100vh;
+}
+
+/* ───────── Toolbar ───────── */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 4px;
+  background: var(--border-subtle);
+}
+.spacer {
+  flex: 1;
+}
+.tbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.tbtn:hover:not(:disabled) {
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+.tbtn:disabled {
+  color: var(--text-disabled);
+}
+.tbtnOn {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+.select {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.menuWrap {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-dialog);
+}
+.menuTitle {
+  padding: 4px 6px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.menuItem:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+.swatch {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  margin-left: auto;
+}
+
+/* ───────── Canvas area ───────── */
+.area {
+  position: relative;
+  height: clamp(440px, 64vh, 780px);
+  min-height: 300px;
+  background: var(--bg-app);
+  outline: none;
+}
+.root:fullscreen .area {
+  height: auto;
+  flex: 1;
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.canvasGrab {
+  cursor: grab;
+}
+.canvasGrabbing {
+  cursor: grabbing;
+}
+
+.legend {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  pointer-events: none;
+  /* The legend sits over the candles: a soft halo in the surface colour keeps it readable on top of them. */
+  text-shadow:
+    0 0 3px var(--bg-surface),
+    0 0 3px var(--bg-surface),
+    0 0 6px var(--bg-surface);
+}
+.legendLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.legendSymbol {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.legendDim {
+  color: var(--text-tertiary);
+}
+.legendKey {
+  color: var(--text-tertiary);
+  margin-right: 3px;
+}
+.up {
+  color: var(--buy);
+}
+.down {
+  color: var(--sell);
+}
+.stale {
+  padding: 0 6px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-control);
+  color: var(--warn);
+  font-size: 11px;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  pointer-events: none;
+}
+.overlay > * {
+  pointer-events: auto;
+  max-width: 460px;
+}
+
+.plus {
+  position: absolute;
+  z-index: 5;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+.plus:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.orderMenu {
+  position: absolute;
+  z-index: 30;
+  width: 232px;
+  padding: 6px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-dialog);
+}
+.orderMenuTitle {
+  padding: 2px 6px 6px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.orderBtn {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  font-size: 12px;
+}
+.orderBuy {
+  color: var(--buy);
+}
+.orderBuy:hover {
+  background: var(--buy-dim);
+  border-color: var(--buy);
+}
+.orderSell {
+  color: var(--sell);
+}
+.orderSell:hover {
+  background: var(--sell-dim);
+  border-color: var(--sell);
+}
+.hint {
+  padding: 6px 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* ───────── Order book and trades ───────── */
+.bookRows {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+.bookHead,
+.bookRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  padding: 2px 12px;
+}
+.bookHead {
+  padding-top: 8px;
+  padding-bottom: 6px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bookRow {
+  cursor: pointer;
+  align-items: center;
+}
+.bookRow:hover {
+  background: var(--bg-raised);
+}
+.bookBar {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  right: 0;
+  opacity: 0.16;
+  pointer-events: none;
+}
+.bookBarAsk {
+  background: var(--sell);
+}
+.bookBarBid {
+  background: var(--buy);
+}
+.bookCell {
+  position: relative;
+}
+.bookNum {
+  text-align: right;
+}
+.bookMid {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  margin: 2px 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.bookMidPrice {
+  font-size: 15px;
+  font-weight: 600;
+}
+.tapeRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  padding: 2px 12px;
+  font-size: 12px;
+}
+.tapeScroll {
+  max-height: 340px;
+  overflow: auto;
+}
+
+/* ───────── Market stats strip ───────── */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 22px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--bg-surface);
+  margin-bottom: 12px;
+}
+.statLast {
+  font-size: 20px;
+  font-weight: 600;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+}
+.statLabel {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}

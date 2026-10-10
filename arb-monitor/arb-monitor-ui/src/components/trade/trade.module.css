@@ -275,3 +275,99 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* The market a ticket is for: chosen once at the top of the page, shown here so it is never ambiguous. */
+.symbolLine {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.symbolLine .fieldLabel {
+  margin-bottom: 0;
+}
+
+.marketBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+}
+.marketPick {
+  flex: 1 1 320px;
+  max-width: 420px;
+}
+
+/* Open orders and fills under the terminal. */
+.lowerGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+.lowerGridOne {
+  margin-top: 16px;
+}
+@media (max-width: 1100px) {
+  .lowerGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Quick-size buttons under the size field. */
+.quickSizes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: -6px;
+}
+.quickSize {
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.quickSize:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+.quickSize:disabled {
+  color: var(--text-disabled);
+}
+
+/* The terminal: the chart takes the full width; ticket, order book and trades sit in a row under it. */
+.chartFull {
+  margin-bottom: 16px;
+}
+.lowerTerminal {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.lowerCol {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+@media (max-width: 1280px) {
+  .lowerTerminal {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+  .lowerTerminal > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  .lowerTerminal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

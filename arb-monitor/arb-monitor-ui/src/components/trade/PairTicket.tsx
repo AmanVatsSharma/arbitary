@@ -4,13 +4,17 @@ import { useRef, useState } from 'react';
 import type { ExchangeType, PairPolicy, PairResult } from '@arb-monitor/shared-types';
 import type { PortfolioSummary } from '../../hooks/useAccount';
 import type { ExchangeStatus } from '../../hooks/useExchangeStatus';
+import { useInstrument } from '../../hooks/useInstruments';
 import type { OrderLimits } from '../../hooks/useLimits';
 import { useNow } from '../../hooks/useNow';
 import { ApiError, apiFetch } from '../../lib/api';
 import { describeError, isOutcomeUncertain } from '../../lib/error-messages';
 import { exchangeLabel } from '../../lib/exchange-meta';
-import { fmtDecimal, fmtMoney, fmtPrice, fmtSignedMoney } from '../../lib/format';
-import { defaultPair, pairBody, pairPreview, pairProblems, POLICY_OPTIONS, tradableExchanges, type PairForm } from '../../lib/pair-ui';
+import { fmtDecimal, fmtMoney, fmtSignedMoney } from '../../lib/format';
+import { fmtInstrumentPrice, instrumentLiquidity, instrumentPrice } from '../../lib/instruments';
+import { thinMarketProblems } from '../../lib/order-math';
+import { defaultPair, pairBody, pairPreviewFromPrices, pairProblems, POLICY_OPTIONS, tradableExchanges, type PairForm } from '../../lib/pair-ui';
+import { referencePrice } from '../../lib/reference-price';
 import { useDashboardState } from '../../lib/stream-store';
 import { pushToast } from '../../lib/toast-store';
 import { Badge, Button, Dialog, EmptyState, Field, Input, Panel, SegmentedControl, Select, Skeleton } from '../ui';
@@ -21,13 +25,15 @@ import styles from './trade.module.css';
 type Step = 'form' | 'review' | 'submitting' | 'result';
 
 export interface PairTicketProps {
+  /** The market being traded (for example ETHUSDT), chosen once for the whole Trade page. */
+  symbol: string;
   statuses: ExchangeStatus[] | null;
   limits: OrderLimits | null;
   account: PortfolioSummary | null;
   /** Called after every attempt so balances, orders and fills refresh. */
   onDone: () => void;
   /** Hands the closing order of an exposure to the single-order ticket, where it goes through the usual review. */
-  onCloseExposure: (close: { exchange: string; side: 'buy' | 'sell'; size: number }) => void;
+  onCloseExposure: (close: { exchange: string; side: 'buy' | 'sell'; size: number; symbol: string }) => void;
 }
 
 /**
@@ -35,7 +41,7 @@ export interface PairTicketProps {
  * both fees from live prices, asks what to do if only one leg fills, and sends everything only after review.
  * **The only call to /api/execution/pair in the UI is `place` below**, with the values frozen when review opened.
  */
-export function PairTicket({ statuses, limits, account, onDone, onCloseExposure }: PairTicketProps) {
+export function PairTicket({ symbol, statuses, limits, account, onDone, onCloseExposure }: PairTicketProps) {
   const quotes = useDashboardState((s) => s.quotes);
   const arbBaseSymbol = useDashboardState((s) => s.arbBaseSymbol);
   const now = useNow();
@@ -48,10 +54,7 @@ export function PairTicket({ statuses, limits, account, onDone, onCloseExposure 
   const sell: ExchangeType =
     sellChoice && tradable.includes(sellChoice) && sellChoice !== buy ? sellChoice : (tradable.find((e) => e !== buy) ?? 'okx');
 
-  const allowed = limits?.symbols ?? [];
   const tracked = arbBaseSymbol ? arbBaseSymbol.replace('/', '') : null;
-  const [symbolChoice, setSymbolChoice] = useState('');
-  const symbol = allowed.includes(symbolChoice) ? symbolChoice : tracked && allowed.includes(tracked) ? tracked : (allowed[0] ?? '');
   const baseAsset = symbol.replace(/USDT$/, '');
 
   const [sizeText, setSizeText] = useState('');
@@ -65,15 +68,37 @@ export function PairTicket({ statuses, limits, account, onDone, onCloseExposure 
   const [outcome, setOutcome] = useState<{ pair: PairResult | null; error: ApiError | null }>({ pair: null, error: null });
   const inFlight = useRef(false);
 
-  const preview = pairPreview(quotes, buy, sell, size, now);
+  // Each leg is priced like a single order: the live stream for its own symbol, the per-symbol snapshot otherwise,
+  // and only a snapshot price is subject to the thin-market rule (both legs are market orders).
+  const buyInstrument = useInstrument(buy, symbol);
+  const sellInstrument = useInstrument(sell, symbol);
+  const legOf = (exchange: ExchangeType, side: 'buy' | 'sell', inst: typeof buyInstrument) => {
+    const live = symbol === tracked ? referencePrice(quotes, exchange, side, now) : null;
+    const snapshot = live ? null : instrumentPrice(inst.info, side, inst.sincePollMs());
+    return { price: (live ?? snapshot)?.price ?? null, liquidity: live ? undefined : instrumentLiquidity(inst.info) };
+  };
+  /** What to show in place of a price: honest about a list the server could not load, or a pair that is not listed. */
+  const waitingText = (inst: typeof buyInstrument) =>
+    inst.listed === false ? 'Not listed' : inst.error?.code === 'catalog_unavailable' ? 'Prices unavailable' : 'Waiting for a live price';
+  const buyLeg = legOf(buy, 'buy', buyInstrument);
+  const sellLeg = legOf(sell, 'sell', sellInstrument);
+  const preview = pairPreviewFromPrices(buyLeg.price, sellLeg.price, buy, sell, size);
   const balanceOf = (ex: ExchangeType, asset: string): number | null => {
     const e = account?.byExchange.find((b) => b.exchange === ex);
     return e ? (e.balances[asset]?.free ?? 0) : null;
   };
   const problems = pairProblems({
-    tradableCount: tradable.length, buy, sell, symbol, allowedSymbols: allowed, size, preview,
+    tradableCount: tradable.length, buy, sell, symbol, allowedSymbols: limits?.symbols ?? [], size, preview,
+    allowAnySymbol: limits?.allowAnySymbol, listed: { buy: buyInstrument.listed, sell: sellInstrument.listed },
     maxOrderUsd: limits ? limits.maxOrderUsd : null, usdtOnBuy: balanceOf(buy, 'USDT'), baseOnSell: balanceOf(sell, baseAsset),
   });
+  if (limits) {
+    problems.push(
+      ...thinMarketProblems(symbol, limits, buyLeg.liquidity).map((p) => `${exchangeLabel(buy)}: ${p}`),
+      ...thinMarketProblems(symbol, limits, sellLeg.liquidity).map((p) => `${exchangeLabel(sell)}: ${p}`),
+    );
+  }
+  if (symbol === '') problems.unshift('Choose a symbol above.');
   if (!limits) problems.unshift('Order limits have not loaded yet.');
   const loses = preview.ready && preview.netBps !== null && preview.netBps < 0;
   const canReview = problems.length === 0 && (!loses || accept);
@@ -181,15 +206,10 @@ export function PairTicket({ statuses, limits, account, onDone, onCloseExposure 
           </Field>
         </div>
 
-        <Field label="Symbol" htmlFor="pair-symbol">
-          <Select id="pair-symbol" value={symbol} onChange={(e) => setSymbolChoice(e.target.value)} disabled={allowed.length === 0}>
-            {allowed.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className={styles.symbolLine}>
+          <span className={styles.fieldLabel}>Market</span>
+          <strong className="num">{symbol || 'none chosen'}</strong>
+        </div>
 
         <Field label={`Size (${baseAsset || 'base asset'}), the same on both orders`} htmlFor="pair-size">
           <Input id="pair-size" numeric inputMode="decimal" autoComplete="off" placeholder="0.00" value={sizeText} onChange={(e) => setSizeText(e.target.value)} />
@@ -198,11 +218,11 @@ export function PairTicket({ statuses, limits, account, onDone, onCloseExposure 
         <div className={styles.estimate}>
           <div className={styles.row}>
             <span className={styles.rowLabel}>{`Buy on ${exchangeLabel(buy)}, best ask`}</span>
-            <span className={`${styles.rowValue} num`}>{preview.buyAsk !== null ? fmtPrice(preview.buyAsk) : 'Waiting for a live price'}</span>
+            <span className={`${styles.rowValue} num`}>{preview.buyAsk !== null ? fmtInstrumentPrice(preview.buyAsk) : waitingText(buyInstrument)}</span>
           </div>
           <div className={styles.row}>
             <span className={styles.rowLabel}>{`Sell on ${exchangeLabel(sell)}, best bid`}</span>
-            <span className={`${styles.rowValue} num`}>{preview.sellBid !== null ? fmtPrice(preview.sellBid) : 'Waiting for a live price'}</span>
+            <span className={`${styles.rowValue} num`}>{preview.sellBid !== null ? fmtInstrumentPrice(preview.sellBid) : waitingText(sellInstrument)}</span>
           </div>
           <div className={styles.row}>
             <span className={styles.rowLabel}>Gap before fees</span>

@@ -10,7 +10,7 @@
  *   FIXTURE_STATE=disconnected node dev/fixture-backend.mjs
  *   curl -X POST localhost:3997/__fixture/state -d '{"state":"disconnected"}'   (switch live)
  *
- * /api/stream/*, /api/latency/* and /api/analytics/* are piped to the real local backend (REAL_BACKEND, default
+ * /api/stream/*, /api/latency/*, /api/analytics/*, /api/instruments* and /api/market/* are piped to the real local backend (REAL_BACKEND, default
  * 127.0.0.1:3999) so market data on screen is live public data.
  *
  * Triggers (all values are fake):
@@ -28,7 +28,7 @@ const PORT = Number(process.env.FIXTURE_PORT ?? 3997);
 const REAL = { host: '127.0.0.1', port: Number(process.env.REAL_BACKEND_PORT ?? 3999) };
 
 let state = process.env.FIXTURE_STATE === 'disconnected' ? 'disconnected' : 'connected';
-let limits = { symbols: ['BTCUSDT', 'ETHUSDT'], maxOrderUsd: 250, maxDailyUsd: 1000 };
+let limits = { symbols: ['BTCUSDT', 'ETHUSDT'], maxOrderUsd: 250, maxDailyUsd: 1000, allowAnySymbol: true, maxSpreadBps: 50, minVolume24hUsd: 250000 };
 let verifiedAt = new Date(Date.now() - 42 * 60_000).toISOString();
 let nextOrder = 1001;
 
@@ -175,7 +175,7 @@ const server = http.createServer(async (req, res) => {
   const path = url.pathname;
   const m = req.method;
 
-  if (path.startsWith('/api/stream/') || path.startsWith('/api/latency/') || path.startsWith('/api/analytics/')) return pipeToReal(req, res);
+  if (path.startsWith('/api/stream/') || path.startsWith('/api/latency/') || path.startsWith('/api/analytics/') || path.startsWith('/api/instruments') || path.startsWith('/api/market/')) return pipeToReal(req, res);
 
   if (path === '/__fixture/state' && m === 'POST') {
     const b = await readJson(req);
@@ -225,7 +225,10 @@ const server = http.createServer(async (req, res) => {
     if (m === 'GET') return send(res, 200, limits);
     if (m === 'PUT') {
       const b = await readJson(req);
-      limits = { symbols: b.symbols, maxOrderUsd: b.maxOrderUsd, maxDailyUsd: b.maxDailyUsd };
+      limits = {
+        symbols: b.symbols, maxOrderUsd: b.maxOrderUsd, maxDailyUsd: b.maxDailyUsd,
+        allowAnySymbol: b.allowAnySymbol === true, maxSpreadBps: b.maxSpreadBps ?? 50, minVolume24hUsd: b.minVolume24hUsd ?? 250000,
+      };
       return send(res, 200, limits);
     }
   }

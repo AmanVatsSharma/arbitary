@@ -15,11 +15,17 @@ const toForm = (l: Limits): LimitsFormInput => ({
   symbols: l.symbols.join(', '),
   maxOrderUsd: String(l.maxOrderUsd),
   maxDailyUsd: String(l.maxDailyUsd),
+  allowAnySymbol: l.allowAnySymbol,
+  maxSpreadBps: String(l.maxSpreadBps),
+  minVolume24hUsd: String(l.minVolume24hUsd),
 });
 
 const sameLimits = (a: Limits, b: Limits) =>
   a.maxOrderUsd === b.maxOrderUsd &&
   a.maxDailyUsd === b.maxDailyUsd &&
+  a.allowAnySymbol === b.allowAnySymbol &&
+  a.maxSpreadBps === b.maxSpreadBps &&
+  a.minVolume24hUsd === b.minVolume24hUsd &&
   a.symbols.length === b.symbols.length &&
   a.symbols.every((s, i) => s === b.symbols[i]);
 
@@ -122,8 +128,20 @@ export function OrderLimits() {
             )}
             <div className={styles.limitsGrid}>
               <div className={styles.wide}>
+                <label className={styles.tick}>
+                  <input
+                    type="checkbox"
+                    checked={form.allowAnySymbol}
+                    onChange={(e) => edit({ allowAnySymbol: e.target.checked })}
+                  />
+                  <span>
+                    Allow any USDT pair the exchange lists. When this is off, only the symbols below can be traded.
+                  </span>
+                </label>
+              </div>
+              <div className={styles.wide}>
                 <Field
-                  label="Allowed symbols"
+                  label={form.allowAnySymbol ? 'Always-allowed symbols (optional)' : 'Allowed symbols'}
                   htmlFor="limit-symbols"
                   hint="USDT pairs only, comma-separated, e.g. BTCUSDT, ETHUSDT"
                   error={errors.symbols}
@@ -157,6 +175,36 @@ export function OrderLimits() {
                   value={form.maxDailyUsd}
                   onChange={(e) => edit({ maxDailyUsd: e.target.value })}
                   invalid={!!errors.maxDailyUsd}
+                />
+              </Field>
+              <Field
+                label="Widest spread for a market order (bps)"
+                htmlFor="limit-spread"
+                hint="1 bp is 0.01%. A market order is refused when the gap between buy and sell price is wider than this. Limit orders are not affected."
+                error={errors.maxSpreadBps}
+              >
+                <Input
+                  id="limit-spread"
+                  numeric
+                  inputMode="decimal"
+                  value={form.maxSpreadBps}
+                  onChange={(e) => edit({ maxSpreadBps: e.target.value })}
+                  invalid={!!errors.maxSpreadBps}
+                />
+              </Field>
+              <Field
+                label="Smallest 24h volume for a market order (USD)"
+                htmlFor="limit-volume"
+                hint="A market order is refused on a pair that traded less than this in the last 24 hours. 0 switches this check off."
+                error={errors.minVolume24hUsd}
+              >
+                <Input
+                  id="limit-volume"
+                  numeric
+                  inputMode="decimal"
+                  value={form.minVolume24hUsd}
+                  onChange={(e) => edit({ minVolume24hUsd: e.target.value })}
+                  invalid={!!errors.minVolume24hUsd}
                 />
               </Field>
             </div>
