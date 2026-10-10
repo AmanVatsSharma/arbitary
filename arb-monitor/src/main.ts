@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app/app.module';
+import { preferIpv4 } from './app/common/network';
+
+// Before anything opens a connection: see network.ts for why.
+preferIpv4();
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
