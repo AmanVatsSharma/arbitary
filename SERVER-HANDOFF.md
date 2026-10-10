@@ -15,6 +15,8 @@ This server is **shared and live**. Two projects already run here. Add YOUR proj
 | Firewall | `ufw` is **inactive** — anything bound to `0.0.0.0` / `*` is reachable from the internet |
 | Scheduled jobs | root crontab empty; `certbot.timer` renews certificates; `unattended-upgrades` and `monarx-agent` (security scanner) run |
 
+**Outbound address:** the host has IPv4 `145.223.22.72` and a working IPv6 address (`2a02:4780:12:de99::1`). Node 20's `fetch` and `WebSocket` prefer IPv6 for hosts that publish AAAA records, so a third party that whitelists by IP sees the IPv6 address for those hosts unless the app sets `dns.setDefaultResultOrder('ipv4first')` (what the `arbitary` API does since 2026-10-10). Check which address your calls leave from before giving anyone an IP to whitelist.
+
 Node 20 has **no global `WebSocket`**: use `node --experimental-websocket` (pm2 `node_args`) or the `ws` package.
 
 ## Access
