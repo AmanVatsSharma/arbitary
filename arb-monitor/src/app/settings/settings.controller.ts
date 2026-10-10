@@ -10,6 +10,7 @@ import { clientIp, RequestLike } from './client-ip';
 import { CredentialsService } from './credentials.service';
 import { LimitsValidationError } from './limits';
 import { LimitsService } from './limits.service';
+import { ServerIpService } from './server-ip.service';
 
 function dbDown(err: unknown): never {
   if (err instanceof DatabaseUnavailableError) {
@@ -51,6 +52,7 @@ export class SettingsController {
     private readonly limits: LimitsService,
     private readonly audit: AuditService,
     private readonly db: DatabaseService,
+    private readonly serverIp: ServerIpService,
   ) {}
 
   /** Binance, kept for the existing UI. */
@@ -110,6 +112,12 @@ export class SettingsController {
       }
       return dbDown(err);
     }
+  }
+
+  /** The IPv4 address exchanges see when this server calls them: what to put on an API key's IP whitelist. */
+  @Get('server-ip')
+  serverAddress() {
+    return this.serverIp.get();
   }
 
   /** Notional accepted since the start of the current day window: the number the daily limit is checked against. */

@@ -154,3 +154,96 @@
   max-width: 1240px;
   margin-bottom: 16px;
 }
+
+/* Ready to trade: the whitelist address and the state of each exchange. */
+.readiness {
+  margin-bottom: 16px;
+}
+.ipBlock {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ipLabel {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ipValue {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-family: var(--font-num);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+  user-select: all;
+}
+.readyRows {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+.readyRow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.readyRow:last-child {
+  border-bottom: 0;
+}
+.readyName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.readyDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+.readyBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.readyNext {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.readyWarn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.readyWarn svg {
+  flex: none;
+  margin-top: 2px;
+}
+@media (max-width: 640px) {
+  .ipBlock {
+    flex-direction: column;
+  }
+  .readyRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

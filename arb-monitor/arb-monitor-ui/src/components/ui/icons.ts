@@ -16,6 +16,7 @@ export {
   CircleCheck,
   CircleX,
   Clock,
+  Copy,
   Eraser,
   ExternalLink,
   GripVertical,

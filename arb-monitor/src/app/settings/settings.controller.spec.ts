@@ -18,13 +18,20 @@ function make() {
   };
   const audit = { recent: jest.fn(async () => []), record: jest.fn(async () => undefined) };
   const db = { dailyNotionalSince: jest.fn(async (_since: Date) => 412.5) };
+  const serverIp = { get: jest.fn(async () => ({ ipv4: '145.223.22.72', source: 'lookup', checkedAt: '2026-10-10T18:00:00.000Z', error: null })) };
   return {
-    c: new SettingsController(credentials as never, limits as never, audit as never, db as never),
-    credentials, limits, audit, db,
+    c: new SettingsController(credentials as never, limits as never, audit as never, db as never, serverIp as never),
+    credentials, limits, audit, db, serverIp,
   };
 }
 
 describe('SettingsController', () => {
+  it('tells the Settings page which IPv4 address to put on an exchange key whitelist', async () => {
+    const { c, serverIp } = make();
+    expect(await c.serverAddress()).toEqual({ ipv4: '145.223.22.72', source: 'lookup', checkedAt: '2026-10-10T18:00:00.000Z', error: null });
+    expect(serverIp.get).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses any request that tries to set a base URL', () => {
     const { c, credentials } = make();
     expect(() =>

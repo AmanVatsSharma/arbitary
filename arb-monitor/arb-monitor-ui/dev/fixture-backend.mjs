@@ -232,6 +232,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, limits);
     }
   }
+  if (path === '/api/settings/server-ip' && m === 'GET') return send(res, 200, { ipv4: '203.0.113.10', source: 'lookup', checkedAt: new Date().toISOString(), error: null });
   if (path === '/api/settings/usage' && m === 'GET') return send(res, 200, { spentTodayUsd: 125.5, windowStart: startOfUtcDay() });
   if (path === '/api/settings/audit' && m === 'GET') return send(res, 200, audit());
 
