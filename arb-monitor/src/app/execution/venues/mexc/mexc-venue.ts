@@ -6,6 +6,7 @@ import {
   classifyVenueError, KeyCheckError, OrderNotSentError,
   type ExchangeVenue, type KeyPermissions, type OutcomeClass, type VenueCredentials,
 } from '../venue';
+import { isPlainSymbol, symbolsToQuery } from '../symbol-list';
 import { buildMexcSignedQuery } from './mexc-signing';
 
 /** Mainnet only: the base URL is a constant, never a setting or an input. */
@@ -237,9 +238,10 @@ export class MexcVenue implements ExchangeVenue {
     return { order: updated, fill };
   }
 
-  async cancel(orderId: string): Promise<Order | null> {
+  async cancel(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.requireCreds();
-    const symbol = this.defaultSymbol();
+    if (requestedSymbol !== undefined && !isPlainSymbol(requestedSymbol)) return null;
+    const symbol = requestedSymbol ?? this.defaultSymbol();
     try {
       await this.signed('DELETE', '/api/v3/order', { symbol, orderId });
     } catch (err) {
@@ -253,25 +255,30 @@ export class MexcVenue implements ExchangeVenue {
     };
   }
 
-  async getOrder(orderId: string): Promise<Order | null> {
+  async getOrder(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.requireCreds();
+    if (requestedSymbol !== undefined && !isPlainSymbol(requestedSymbol)) return null;
     try {
-      const o = (await this.signed('GET', '/api/v3/order', { symbol: this.defaultSymbol(), orderId })) as Record<string, unknown>;
+      const o = (await this.signed('GET', '/api/v3/order', { symbol: requestedSymbol ?? this.defaultSymbol(), orderId })) as Record<string, unknown>;
       return toDomain(o);
     } catch {
       return null;
     }
   }
 
-  async getOpenOrders(_exchange?: ExchangeType): Promise<Order[]> {
+  /** MEXC lists open orders per symbol; one failing symbol never hides the others. */
+  async getOpenOrders(_exchange?: ExchangeType, symbols?: string[]): Promise<Order[]> {
     this.requireCreds();
-    try {
-      const data = await this.signed('GET', '/api/v3/openOrders', { symbol: this.defaultSymbol() });
-      return (Array.isArray(data) ? data : []).map((o) => toDomain(o as Record<string, unknown>));
-    } catch (err) {
-      this.logger.warn(`getOpenOrders failed: ${(err as Error).message}`);
-      return [];
+    const out: Order[] = [];
+    for (const symbol of symbolsToQuery(symbols, this.defaultSymbol())) {
+      try {
+        const data = await this.signed('GET', '/api/v3/openOrders', { symbol });
+        out.push(...(Array.isArray(data) ? data : []).map((o) => toDomain(o as Record<string, unknown>)));
+      } catch (err) {
+        this.logger.warn(`getOpenOrders failed for ${symbol}: ${(err as Error).message}`);
+      }
     }
+    return out;
   }
 
   /** Live balances (the wallet view). */

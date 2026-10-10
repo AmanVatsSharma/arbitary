@@ -1,0 +1,10 @@
+{
+ "code": "0",
+ "msg": "",
+ "data": [
+  { "instType": "SPOT", "instId": "ETH-USDT", "last": "2496.7", "bidPx": "2496.68", "bidSz": "3.2", "askPx": "2496.69", "askSz": "1.1", "vol24h": "412000.5", "volCcy24h": "1029000000.25", "ts": "1791611601862" },
+  { "instType": "SPOT", "instId": "BTC-USDT", "last": "68000.1", "bidPx": "68000", "bidSz": "0.5", "askPx": "68000.1", "askSz": "0.4", "vol24h": "9000.2", "volCcy24h": "612000000.5", "ts": "1791611601862" },
+  { "instType": "SPOT", "instId": "ETH-BTC", "last": "0.0367", "bidPx": "0.0367", "bidSz": "1", "askPx": "0.03671", "askSz": "1", "vol24h": "100", "volCcy24h": "3.67", "ts": "1791611601862" },
+  { "instType": "SPOT", "instId": "ZERO-USDT", "last": "", "bidPx": "", "bidSz": "", "askPx": "", "askSz": "", "vol24h": "0", "volCcy24h": "0", "ts": "1791611601862" }
+ ]
+}

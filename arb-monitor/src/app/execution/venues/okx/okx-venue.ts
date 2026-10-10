@@ -6,6 +6,7 @@ import {
   classifyVenueError, KeyCheckError, OrderNotSentError,
   type ExchangeVenue, type KeyPermissions, type OutcomeClass, type VenueCredentials,
 } from '../venue';
+import { symbolsToQuery } from '../symbol-list';
 import { okxHeaders } from './okx-signing';
 
 /** Mainnet only: the base URL is a constant, never a setting or an input. */
@@ -233,9 +234,10 @@ export class OkxVenue implements ExchangeVenue {
     return { order: updated, fill };
   }
 
-  async cancel(orderId: string): Promise<Order | null> {
+  async cancel(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.requireCreds();
-    const symbol = this.defaultVenueSymbol();
+    const symbol = requestedSymbol === undefined ? this.defaultVenueSymbol() : toVenueSymbol(requestedSymbol);
+    if (!symbol) return null;
     try {
       const data = (await this.signed('POST', '/api/v5/trade/cancel-order', null, { instId: symbol, ordId: orderId })) as Array<Record<string, unknown>> | null;
       const first = Array.isArray(data) ? data[0] : undefined;
@@ -254,10 +256,12 @@ export class OkxVenue implements ExchangeVenue {
     };
   }
 
-  async getOrder(orderId: string): Promise<Order | null> {
+  async getOrder(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.requireCreds();
+    const instId = requestedSymbol === undefined ? this.defaultVenueSymbol() : toVenueSymbol(requestedSymbol);
+    if (!instId) return null;
     try {
-      const data = await this.signed('GET', '/api/v5/trade/order', { instId: this.defaultVenueSymbol(), ordId: orderId }, null);
+      const data = await this.signed('GET', '/api/v5/trade/order', { instId, ordId: orderId }, null);
       const row = Array.isArray(data) ? data[0] : undefined;
       return row && typeof row === 'object' ? toDomain(row as Record<string, unknown>) : null;
     } catch {
@@ -265,15 +269,21 @@ export class OkxVenue implements ExchangeVenue {
     }
   }
 
-  async getOpenOrders(_exchange?: ExchangeType): Promise<Order[]> {
+  /** One request per instrument; one failing instrument never hides the others. */
+  async getOpenOrders(_exchange?: ExchangeType, symbols?: string[]): Promise<Order[]> {
     this.requireCreds();
-    try {
-      const data = await this.signed('GET', '/api/v5/trade/orders-pending', { instType: 'SPOT', instId: this.defaultVenueSymbol() }, null);
-      return (Array.isArray(data) ? data : []).map((o) => toDomain(o as Record<string, unknown>));
-    } catch (err) {
-      this.logger.warn(`getOpenOrders failed: ${(err as Error).message}`);
-      return [];
+    const out: Order[] = [];
+    for (const plain of symbolsToQuery(symbols, `${appConfig.baseAsset}${appConfig.quoteAsset}`)) {
+      const instId = toVenueSymbol(plain);
+      if (!instId) continue;
+      try {
+        const data = await this.signed('GET', '/api/v5/trade/orders-pending', { instType: 'SPOT', instId }, null);
+        out.push(...(Array.isArray(data) ? data : []).map((o) => toDomain(o as Record<string, unknown>)));
+      } catch (err) {
+        this.logger.warn(`getOpenOrders failed for ${instId}: ${(err as Error).message}`);
+      }
     }
+    return out;
   }
 
   /** Live balances (the wallet view). */

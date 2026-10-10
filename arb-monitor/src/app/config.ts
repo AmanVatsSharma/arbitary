@@ -45,6 +45,12 @@ export interface AppConfig {
   quoteAsset: string;
   /** Taker fee per exchange in basis points (1bp = 0.01%). */
   takerFeeBps: Record<ExchangeType, number>;
+  /** How often each exchange's bulk ticker (bid and ask of every symbol) is read (ms). */
+  instrumentsPriceIntervalMs: number;
+  /** How often 24h volumes are read where they need a separate, heavier call (ms). */
+  instrumentsVolumeIntervalMs: number;
+  /** How often the list of tradable symbols is read (ms). */
+  instrumentsCatalogIntervalMs: number;
 }
 
 function num(name: string, fallback: number): number {
@@ -90,6 +96,9 @@ export const appConfig: AppConfig = {
     kucoin: feeBps('kucoin', 10),
     mexc: feeBps('mexc', 5),
   },
+  instrumentsPriceIntervalMs: num('INSTRUMENTS_PRICE_INTERVAL_MS', 3_000),
+  instrumentsVolumeIntervalMs: num('INSTRUMENTS_VOLUME_INTERVAL_MS', 30_000),
+  instrumentsCatalogIntervalMs: num('INSTRUMENTS_CATALOG_INTERVAL_MS', 30 * 60_000),
 };
 
 export interface ExchangeProbeTarget {

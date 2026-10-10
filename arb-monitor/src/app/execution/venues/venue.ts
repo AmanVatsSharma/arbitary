@@ -35,9 +35,11 @@ export interface ExchangeVenue {
   /** Read-only check of a key before it is stored. Never trades. Binance validates through ExchangeKeyValidator instead. */
   validateKey?(credentials: VenueCredentials): Promise<KeyPermissions>;
   execute(order: Order): Promise<ExecutionResult>;
-  cancel(orderId: string): Promise<Order | null>;
-  getOrder(orderId: string): Promise<Order | null>;
-  getOpenOrders(exchange?: ExchangeType): Promise<Order[]>;
+  /** `symbol` (the app's form, ETHUSDT) says which market the order is in; omitted means the adapter's default symbol. */
+  cancel(orderId: string, symbol?: string): Promise<Order | null>;
+  getOrder(orderId: string, symbol?: string): Promise<Order | null>;
+  /** `symbols` are the markets to list (at most 20); omitted or empty means the adapter's default symbol only. */
+  getOpenOrders(exchange?: ExchangeType, symbols?: string[]): Promise<Order[]>;
   /** Live free and locked balances, non-empty assets only. */
   getAccountBalance?(): Promise<Array<{ asset: string; free: number; locked: number }>>;
   /** Decides whether a thrown error means the order was definitely refused or may still exist. */

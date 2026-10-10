@@ -1,0 +1,26 @@
+[
+ {
+  "symbol": "ETHUSDT",
+  "lastPrice": "2496.93",
+  "bidPrice": "2496.93",
+  "askPrice": "2496.94",
+  "volume": "57503.25596",
+  "quoteVolume": "143501211.92"
+ },
+ {
+  "symbol": "BTCUSDT",
+  "lastPrice": "82770.53",
+  "bidPrice": "82770.52",
+  "askPrice": "82770.53",
+  "volume": "2937.31038905",
+  "quoteVolume": "242961259.61"
+ },
+ {
+  "symbol": "SOLUSDT",
+  "lastPrice": "110.13",
+  "bidPrice": "110.12",
+  "askPrice": "110.13",
+  "volume": "455688.276",
+  "quoteVolume": "50084568.95"
+ }
+]

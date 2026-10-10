@@ -1,0 +1,42 @@
+[
+ {
+  "symbol": "ETHUSDT",
+  "lastPrice": "2496.94000000",
+  "bidPrice": "2496.93000000",
+  "askPrice": "2496.94000000",
+  "volume": "146609.57730000",
+  "quoteVolume": "365640426.93850000"
+ },
+ {
+  "symbol": "BTCUSDT",
+  "lastPrice": "82779.13000000",
+  "bidPrice": "82779.13000000",
+  "askPrice": "82779.14000000",
+  "volume": "10944.34248000",
+  "quoteVolume": "905406362.11873830"
+ },
+ {
+  "symbol": "SOLUSDT",
+  "lastPrice": "110.13000000",
+  "bidPrice": "110.12000000",
+  "askPrice": "110.13000000",
+  "volume": "1494377.06300000",
+  "quoteVolume": "164247551.78411000"
+ },
+ {
+  "symbol": "ETHBTC",
+  "lastPrice": "0.03017000",
+  "bidPrice": "0.03016000",
+  "askPrice": "0.03017000",
+  "volume": "4113.11280000",
+  "quoteVolume": "123.88890565"
+ },
+ {
+  "symbol": "BCCUSDT",
+  "lastPrice": "0.00000000",
+  "bidPrice": "0.00000000",
+  "askPrice": "0.00000000",
+  "volume": "0.00000000",
+  "quoteVolume": "0.00000000"
+ }
+]

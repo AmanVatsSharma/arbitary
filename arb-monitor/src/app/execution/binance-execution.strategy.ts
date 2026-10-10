@@ -1,8 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { ExecutionResult, ExecutionStrategy, Order, OrderSide, ExchangeType } from '@arb-monitor/shared-types';
+import { getPublicJson } from '../common/public-json';
 import { BINANCE_BASE_URL } from './binance-constants';
+import { applyBinanceRules, parseBinanceRules, type BinanceRules } from './binance-rules';
 import { buildSignedQuery } from './binance-signing';
-import { classifyHttpError, type ExchangeVenue, type OutcomeClass, type VenueCredentials } from './venues/venue';
+import { isPlainSymbol, symbolsToQuery } from './venues/symbol-list';
+import { classifyVenueError, OrderNotSentError, type ExchangeVenue, type OutcomeClass, type VenueCredentials } from './venues/venue';
 import { WsEventsGateway } from './ws-events.gateway';
 
 /**
@@ -62,7 +65,7 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
   }
 
   classifyError(err: unknown): OutcomeClass {
-    return classifyHttpError(String((err as Error)?.message ?? err));
+    return classifyVenueError(err);
   }
 
   // ------------------------------------------------------------------ //
@@ -72,24 +75,25 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
   async execute(order: Order): Promise<ExecutionResult> {
     this.ensureConfigured();
 
-    // Reject malformed orders before they reach the exchange.
+    // Reject malformed orders before they reach the exchange. Each is a refusal before anything was sent, so it is
+    // definitive and never counts toward the daily limit.
     if (!Number.isFinite(order.size) || order.size <= 0) {
-      throw new Error(
-        `Invalid order size "${order.size}" — refusing to send to Binance. ` +
-        'Check the quantity field in the order form.',
+      throw new OrderNotSentError(
+        `Invalid order size "${order.size}" — refusing to send to Binance. Check the quantity field in the order form.`,
       );
     }
     if (order.type !== 'market' && (!Number.isFinite(order.price) || (order.price ?? 0) <= 0)) {
-      throw new Error(
-        `Invalid limit price "${order.price}" — refusing to send to Binance. ` +
-        'Limit orders require a positive price.',
+      throw new OrderNotSentError(
+        `Invalid limit price "${order.price}" — refusing to send to Binance. Limit orders require a positive price.`,
       );
     }
 
     const binanceSymbol = this.requireSymbol(order);
     const side = order.side === 'buy' ? 'BUY' : 'SELL';
     const type = order.type === 'market' ? 'MARKET' : 'LIMIT';
-    const qty = this.roundQty(order.size);
+    // Fit the order to this symbol's own tick, step and minimums. A symbol whose rules cannot be read is not traded.
+    const fitted = applyBinanceRules(await this.rulesLoader(binanceSymbol), { type: order.type === 'market' ? 'market' : 'limit', size: order.size, price: order.price });
+    const qty = fitted.quantity;
 
     const params: Record<string, string> = {
       symbol: binanceSymbol,
@@ -100,8 +104,8 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
       recvWindow: '5000',
     };
 
-    if (type === 'LIMIT' && order.price) {
-      params.price = this.roundPrice(order.price).toString();
+    if (type === 'LIMIT' && fitted.price !== undefined) {
+      params.price = fitted.price;
       params.timeInForce = 'GTC';
     }
 
@@ -173,9 +177,10 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
     return { order: updated, fill: updated.fills[0] };
   }
 
-  async cancel(orderId: string): Promise<Order | null> {
+  async cancel(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.ensureConfigured();
-    const symbol = this.defaultSymbol;
+    if (requestedSymbol !== undefined && !isPlainSymbol(requestedSymbol)) return null;
+    const symbol = requestedSymbol ?? this.defaultSymbol;
     try {
       const data = (await this.signedRequest('DELETE', '/api/v3/order', {
         symbol,
@@ -206,11 +211,12 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
     }
   }
 
-  async getOrder(orderId: string): Promise<Order | null> {
+  async getOrder(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.ensureConfigured();
+    if (requestedSymbol !== undefined && !isPlainSymbol(requestedSymbol)) return null;
     try {
       const data = (await this.signedRequest('GET', '/api/v3/order', {
-        symbol: this.defaultSymbol,
+        symbol: requestedSymbol ?? this.defaultSymbol,
         orderId,
       })) as Record<string, unknown>;
       return this.binanceOrderToDomain(data);
@@ -219,18 +225,21 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
     }
   }
 
-  async getOpenOrders(_exchange?: ExchangeType): Promise<Order[]> {
+  /** One request per symbol (Binance needs the symbol for a cheap listing); one failing symbol never hides the others. */
+  async getOpenOrders(_exchange?: ExchangeType, symbols?: string[]): Promise<Order[]> {
     this.ensureConfigured();
-    const symbol = this.defaultSymbol;
-    try {
-      const data = (await this.signedRequest('GET', '/api/v3/openOrders', {
-        symbol,
-      })) as unknown as Record<string, unknown>[];
-      return (Array.isArray(data) ? data : []).map((o) => this.binanceOrderToDomain(o));
-    } catch (err) {
-      this.logger.warn(`getOpenOrders failed: ${(err as Error).message}`);
-      return [];
+    const out: Order[] = [];
+    for (const symbol of symbolsToQuery(symbols, this.defaultSymbol)) {
+      try {
+        const data = (await this.signedRequest('GET', '/api/v3/openOrders', {
+          symbol,
+        })) as unknown as Record<string, unknown>[];
+        out.push(...(Array.isArray(data) ? data : []).map((o) => this.binanceOrderToDomain(o)));
+      } catch (err) {
+        this.logger.warn(`getOpenOrders failed for ${symbol}: ${(err as Error).message}`);
+      }
     }
+    return out;
   }
 
   /** Live account balances straight from Binance (the "Binance panel" view). */
@@ -305,14 +314,25 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
     return symbol;
   }
 
-  /** Binance spot requires 8 decimal places max, trailing zeros stripped. */
-  private roundQty(qty: number): string {
-    const v = Math.max(0, qty);
-    return v.toFixed(8).replace(/\.?0+$/, '') || '0';
-  }
+  /**
+   * A symbol's trading rules from Binance's public `exchangeInfo`, cached per symbol (they change rarely, and a failed
+   * lookup is never cached). Replaceable in tests.
+   */
+  rulesLoader: (symbol: string) => Promise<BinanceRules> = (symbol) => this.loadRules(symbol);
+  private readonly rules = new Map<string, BinanceRules>();
 
-  private roundPrice(price: number): number {
-    return Math.round(price * 100) / 100;
+  private async loadRules(symbol: string): Promise<BinanceRules> {
+    const hit = this.rules.get(symbol);
+    if (hit) return hit;
+    let body: unknown;
+    try {
+      body = await getPublicJson(fetch, 'Binance', `${this.baseUrl}/api/v3/exchangeInfo?symbol=${symbol}`, 10_000);
+    } catch {
+      throw new OrderNotSentError(`Could not load Binance's trading rules for ${symbol}; nothing was sent.`);
+    }
+    const rules = parseBinanceRules(body, symbol);
+    this.rules.set(symbol, rules);
+    return rules;
   }
 
   private mapStatus(binanceStatus: string): Order['status'] {

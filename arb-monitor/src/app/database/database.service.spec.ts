@@ -58,3 +58,26 @@ describe('DatabaseService (ledger + strict queries)', () => {
     expect(params).toContain(120);
   });
 });
+
+describe('DatabaseService.openOrderSymbols', () => {
+  it('lists the distinct markets of this exchange that still have an unfinished order, recent ones only', async () => {
+    const q = jest.fn().mockResolvedValue({ rows: [{ symbol: 'ETHUSDT' }, { symbol: 'SOLUSDT' }] });
+    expect(await serviceWithPool(q).openOrderSymbols('mexc')).toEqual(['ETHUSDT', 'SOLUSDT']);
+    const [sql, params] = q.mock.calls[0];
+    expect(sql).toMatch(/SELECT DISTINCT symbol FROM arb_orders/);
+    expect(sql).toMatch(/exchange = \$1/);
+    expect(sql).toMatch(/status IN \('pending','submitted','open','partially_filled','unknown'\)/);
+    expect(sql).toMatch(/LIMIT 20/);
+    expect(params).toEqual(['mexc', '7']);
+  });
+
+  it('asks for the number of days it was given', async () => {
+    const q = jest.fn().mockResolvedValue({ rows: [] });
+    await serviceWithPool(q).openOrderSymbols('binance', 3);
+    expect(q.mock.calls[0][1]).toEqual(['binance', '3']);
+  });
+
+  it('returns an empty list, not an error, when the database is unavailable (history is best-effort)', async () => {
+    expect(await serviceWithPool(null).openOrderSymbols('binance')).toEqual([]);
+  });
+});

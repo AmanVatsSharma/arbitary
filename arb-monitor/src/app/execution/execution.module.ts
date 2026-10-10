@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { InstrumentsModule } from '../instruments/instruments.module';
 import { MarketStreamModule } from '../market/market-stream.module';
 import { MicrostructureModule } from '../microstructure/microstructure.module';
 import { SettingsCoreModule } from '../settings/settings-core.module';
@@ -19,7 +20,7 @@ import { WsEventsGateway } from './ws-events.gateway';
  * ENABLED_VENUES (default "binance") decides which exchanges may place orders at all.
  */
 @Module({
-  imports: [SettingsCoreModule, MarketStreamModule, MicrostructureModule],
+  imports: [SettingsCoreModule, MarketStreamModule, MicrostructureModule, InstrumentsModule],
   controllers: [ExecutionController],
   providers: [
     ExecutionService,

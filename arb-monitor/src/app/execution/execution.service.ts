@@ -11,7 +11,7 @@ import { VENUE_LABEL } from '../microstructure/tick';
 import { AuditService } from '../settings/audit.service';
 import type { GuardResult } from './guardrail';
 import { GuardrailService } from './guardrail.service';
-import { OrderRequestError, parseOrderRequest, type ParsedOrderRequest } from './order-request';
+import { OrderRequestError, parseOrderRequest, parseSymbolOnly, type ParsedOrderRequest } from './order-request';
 import { expectedEdge, PairRequestError, parsePairRequest, summarisePair, type ParsedPairRequest } from './pair';
 import { ALL_VENUES } from './venues/enabled-venues';
 import type { ExchangeVenue } from './venues/venue';
@@ -431,13 +431,30 @@ export class ExecutionService implements OnModuleInit {
     return { ...head, state, filledSize: filled, avgFillPrice: o.avgFillPrice, orderId: o.id };
   }
 
-  async cancelOrder(orderId: string, ctx: RequestContext = {}, exchange?: string): Promise<Order | null> {
+  /**
+   * `symbol` is the market the order is in (ETHUSDT). The id that arrives here is the exchange's own order id, taken
+   * from the open-orders list whose rows carry their symbol, so the caller passes it along; the exchange checks that
+   * the id and symbol belong together. Absent means the default symbol, as before.
+   */
+  async cancelOrder(orderId: string, ctx: RequestContext = {}, exchange?: string, symbol?: string): Promise<Order | null> {
     const id = this.exchangeOrDefault(exchange);
+    const ip = ctx.ip ?? null;
+    if (symbol !== undefined) {
+      try {
+        parseSymbolOnly(id, symbol);
+      } catch (err) {
+        if (err instanceof OrderRequestError) {
+          await this.audit.record({ ip, action: 'order.cancel', outcome: 'rejected', detail: { orderId, exchange: id, code: err.code } });
+          throw new BadRequestException({ code: err.code, message: err.message });
+        }
+        throw err;
+      }
+    }
     const venue = this.connectedVenue(id);
-    const result = await venue.cancel(orderId);
+    const result = symbol === undefined ? await venue.cancel(orderId) : await venue.cancel(orderId, symbol);
     if (result) this.wsGateway.broadcastOrder(result);
     await this.audit.record({
-      ip: ctx.ip ?? null, action: 'order.cancel', outcome: result ? 'ok' : 'error', detail: { orderId, exchange: id },
+      ip, action: 'order.cancel', outcome: result ? 'ok' : 'error', detail: { orderId, exchange: id, symbol },
     });
     return result;
   }
@@ -446,8 +463,20 @@ export class ExecutionService implements OnModuleInit {
     return this.orders.get(id);
   }
 
+  /** Open orders of one exchange in every market this app has an unfinished order in, plus the default market. */
   async getOpenOrders(exchange?: string): Promise<Order[]> {
-    return this.connectedVenue(this.exchangeOrDefault(exchange)).getOpenOrders();
+    const id = this.exchangeOrDefault(exchange);
+    const venue = this.connectedVenue(id);
+    return venue.getOpenOrders(id, await this.marketsToList(id));
+  }
+
+  private async marketsToList(exchange: ExchangeType): Promise<string[]> {
+    const fallback = `${appConfig.baseAsset}${appConfig.quoteAsset}`;
+    try {
+      return [...new Set([fallback, ...(await this.db.openOrderSymbols(exchange))])];
+    } catch {
+      return [fallback]; // the ledger is history, not authority: never fail the listing because it is unreadable
+    }
   }
 
   /** Live balances of one exchange (Binance by default). Needs keys, but not that orders are switched on. */

@@ -1,0 +1,53 @@
+[
+ {
+  "symbol": "ETHUSDT",
+  "bidPrice": "2496.93000000",
+  "bidQty": "42.96780000",
+  "askPrice": "2496.94000000",
+  "askQty": "55.57340000"
+ },
+ {
+  "symbol": "BTCUSDT",
+  "bidPrice": "82779.13000000",
+  "bidQty": "6.42695000",
+  "askPrice": "82779.14000000",
+  "askQty": "4.56475000"
+ },
+ {
+  "symbol": "SOLUSDT",
+  "bidPrice": "110.12000000",
+  "bidQty": "282.54000000",
+  "askPrice": "110.13000000",
+  "askQty": "135.68200000"
+ },
+ {
+  "symbol": "ETHBTC",
+  "bidPrice": "0.03016000",
+  "bidQty": "52.78170000",
+  "askPrice": "0.03017000",
+  "askQty": "21.55530000"
+ },
+ {
+  "symbol": "NEOBTC",
+  "bidPrice": "0.00000000",
+  "bidQty": "0.00000000",
+  "askPrice": "0.00000000",
+  "askQty": "0.00000000"
+ },
+ {
+  "symbol": "ZEROUSDT",
+  "bidPrice": "0.00000000",
+  "bidQty": "0",
+  "askPrice": "0.00000000",
+  "askQty": "0",
+  "__synthetic": true
+ },
+ {
+  "symbol": "CROSSUSDT",
+  "bidPrice": "2.00000000",
+  "bidQty": "1",
+  "askPrice": "1.00000000",
+  "askQty": "1",
+  "__synthetic": true
+ }
+]

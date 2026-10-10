@@ -315,6 +315,23 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         return Number(res.rows[0]?.total ?? 0);
     }
 
+    /**
+     * The markets (for example ETHUSDT) of this exchange in which this app has an order that may still be open,
+     * placed within the last `days` days. Used to know which markets to ask the exchange about. Best-effort:
+     * an unavailable database gives an empty list, and the caller still lists the default market.
+     */
+    async openOrderSymbols(exchange: string, days = 7): Promise<string[]> {
+        const res = await this.query(
+            `SELECT DISTINCT symbol FROM arb_orders
+              WHERE exchange = $1 AND symbol IS NOT NULL
+                AND created_at >= now() - ($2 || ' days')::interval
+                AND status IN ('pending','submitted','open','partially_filled','unknown')
+              LIMIT 20`,
+            [exchange, String(days)],
+        );
+        return (res?.rows ?? []).map((r) => String(r.symbol));
+    }
+
     /** Honest order counts straight from the ledger. */
     async orderStatusCounts(): Promise<{
         placed: number; filled: number; cancelled: number; failed: number; firstAt: string | null;

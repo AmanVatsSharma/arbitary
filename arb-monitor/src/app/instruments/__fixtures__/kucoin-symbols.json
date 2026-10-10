@@ -1,0 +1,46 @@
+{
+ "code": "200000",
+ "data": [
+  {
+   "symbol": "ETH-USDT",
+   "name": "ETH-USDT",
+   "baseCurrency": "ETH",
+   "quoteCurrency": "USDT",
+   "enableTrading": true,
+   "market": "USDS"
+  },
+  {
+   "symbol": "BTC-USDT",
+   "name": "BTC-USDT",
+   "baseCurrency": "BTC",
+   "quoteCurrency": "USDT",
+   "enableTrading": true,
+   "market": "USDS"
+  },
+  {
+   "symbol": "SOL-USDT",
+   "name": "SOL-USDT",
+   "baseCurrency": "SOL",
+   "quoteCurrency": "USDT",
+   "enableTrading": true,
+   "market": "USDS"
+  },
+  {
+   "symbol": "FET-BTC",
+   "name": "FET-BTC",
+   "baseCurrency": "FET",
+   "quoteCurrency": "BTC",
+   "enableTrading": true,
+   "market": "BTC"
+  },
+  {
+   "symbol": "HALT-USDT",
+   "name": "ETH-USDT",
+   "baseCurrency": "HALT",
+   "quoteCurrency": "USDT",
+   "enableTrading": false,
+   "market": "USDS",
+   "__synthetic": true
+  }
+ ]
+}

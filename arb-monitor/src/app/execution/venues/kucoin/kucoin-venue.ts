@@ -6,6 +6,7 @@ import {
   classifyVenueError, KeyCheckError, OrderNotSentError,
   type ExchangeVenue, type KeyPermissions, type OutcomeClass, type VenueCredentials,
 } from '../venue';
+import { symbolsToQuery } from '../symbol-list';
 import { kucoinHeaders } from './kucoin-signing';
 
 /** Mainnet only: the base URL is a constant, never a setting or an input. */
@@ -213,9 +214,10 @@ export class KucoinVenue implements ExchangeVenue {
     return { order: updated, fill };
   }
 
-  async cancel(orderId: string): Promise<Order | null> {
+  async cancel(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.requireCreds();
-    const symbol = this.defaultVenueSymbol();
+    const symbol = requestedSymbol === undefined ? this.defaultVenueSymbol() : toVenueSymbol(requestedSymbol);
+    if (!symbol) return null;
     try {
       await this.signed('DELETE', `/api/v1/hf/orders/${encodeURIComponent(orderId)}`, { symbol }, null);
     } catch (err) {
@@ -229,25 +231,33 @@ export class KucoinVenue implements ExchangeVenue {
     };
   }
 
-  async getOrder(orderId: string): Promise<Order | null> {
+  async getOrder(orderId: string, requestedSymbol?: string): Promise<Order | null> {
     this.requireCreds();
+    const symbol = requestedSymbol === undefined ? this.defaultVenueSymbol() : toVenueSymbol(requestedSymbol);
+    if (!symbol) return null;
     try {
-      const o = await this.signed('GET', `/api/v1/hf/orders/${encodeURIComponent(orderId)}`, { symbol: this.defaultVenueSymbol() }, null);
+      const o = await this.signed('GET', `/api/v1/hf/orders/${encodeURIComponent(orderId)}`, { symbol }, null);
       return o && typeof o === 'object' ? toDomain(o as Record<string, unknown>) : null;
     } catch {
       return null;
     }
   }
 
-  async getOpenOrders(_exchange?: ExchangeType): Promise<Order[]> {
+  /** KuCoin lists active orders per symbol; one failing symbol never hides the others. */
+  async getOpenOrders(_exchange?: ExchangeType, symbols?: string[]): Promise<Order[]> {
     this.requireCreds();
-    try {
-      const data = await this.signed('GET', '/api/v1/hf/orders/active', { symbol: this.defaultVenueSymbol() }, null);
-      return (Array.isArray(data) ? data : []).map((o) => toDomain(o as Record<string, unknown>));
-    } catch (err) {
-      this.logger.warn(`getOpenOrders failed: ${(err as Error).message}`);
-      return [];
+    const out: Order[] = [];
+    for (const plain of symbolsToQuery(symbols, `${appConfig.baseAsset}${appConfig.quoteAsset}`)) {
+      const symbol = toVenueSymbol(plain);
+      if (!symbol) continue;
+      try {
+        const data = await this.signed('GET', '/api/v1/hf/orders/active', { symbol }, null);
+        out.push(...(Array.isArray(data) ? data : []).map((o) => toDomain(o as Record<string, unknown>)));
+      } catch (err) {
+        this.logger.warn(`getOpenOrders failed for ${symbol}: ${(err as Error).message}`);
+      }
     }
+    return out;
   }
 
   /** Live balances of the Spot HF account (the one the order API trades from). */

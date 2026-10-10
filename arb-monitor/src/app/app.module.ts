@@ -13,6 +13,8 @@ import { TradesModule } from './trades/trades.module';
 import { PortfolioModule } from './portfolio/portfolio.module';
 import { SettingsModule } from './settings/settings.module';
 import { MicrostructureModule } from './microstructure/microstructure.module';
+import { InstrumentsModule } from './instruments/instruments.module';
+import { MarketDataModule } from './marketdata/marketdata.module';
 
 @Module({
   imports: [
@@ -30,6 +32,8 @@ import { MicrostructureModule } from './microstructure/microstructure.module';
     PortfolioModule,
     SettingsModule,
     MicrostructureModule,
+    InstrumentsModule,
+    MarketDataModule,
   ],
 })
 export class AppModule { }

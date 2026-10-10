@@ -1,0 +1,31 @@
+[
+ {
+  "symbol": "ETHUSDT",
+  "bidPrice": "2496.93",
+  "bidQty": "50.50659",
+  "askPrice": "2496.94",
+  "askQty": "120.50688"
+ },
+ {
+  "symbol": "BTCUSDT",
+  "bidPrice": "82770.52",
+  "bidQty": "0.09429006",
+  "askPrice": "82770.53",
+  "askQty": "0.14734182"
+ },
+ {
+  "symbol": "SOLUSDT",
+  "bidPrice": "110.12",
+  "bidQty": "414.018",
+  "askPrice": "110.13",
+  "askQty": "168.867"
+ },
+ {
+  "symbol": "ZEROUSDT",
+  "bidPrice": "0",
+  "bidQty": "0",
+  "askPrice": "0",
+  "askQty": "0",
+  "__synthetic": true
+ }
+]

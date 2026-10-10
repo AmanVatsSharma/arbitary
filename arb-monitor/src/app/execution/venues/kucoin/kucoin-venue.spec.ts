@@ -292,3 +292,33 @@ describe('KucoinVenue.validateKey', () => {
     expect(venue.isConfigured).toBe(true);
   });
 });
+
+describe('KucoinVenue read paths for any symbol', () => {
+  const ethRow = (id: string) => ({ id, symbol: 'ETH-USDT', side: 'buy', type: 'limit', size: '1', price: '2000', dealSize: '0', dealFunds: '0', active: true, cancelExist: false, createdAt: 1700000000000, lastUpdatedAt: 1700000000500 });
+
+  it('cancels and looks up an order on the symbol it is given, in KuCoin form', async () => {
+    const { venue, net } = make({
+      'DELETE /api/v1/hf/orders/K9': [ok({ orderId: 'K9' })],
+      'GET /api/v1/hf/orders/K9': [ok(ethRow('K9'))],
+    });
+    const cancelled = await venue.cancel('K9', 'ETHUSDT');
+    expect(cancelled).toMatchObject({ status: 'cancelled', symbol: 'ETHUSDT', route: 'ETH-USDT' });
+    expect(net.calls.find((c) => c.method === 'DELETE')!.query.get('symbol')).toBe('ETH-USDT');
+    expect((await venue.getOrder('K9', 'ETHUSDT'))?.symbol).toBe('ETHUSDT');
+    expect(net.calls.find((c) => c.method === 'GET' && c.path === '/api/v1/hf/orders/K9')!.query.get('symbol')).toBe('ETH-USDT');
+  });
+
+  it('lists open orders for each symbol it is asked about and skips one that fails', async () => {
+    const { venue, net } = make({ 'GET /api/v1/hf/orders/active': [ok([ethRow('K5')]), { status: 500, body: {} }] });
+    const open = await venue.getOpenOrders(undefined, ['ETHUSDT', 'SOLUSDT']);
+    expect(open.map((o) => o.id)).toEqual(['K5']);
+    expect(net.calls.filter((c) => c.path === '/api/v1/hf/orders/active').map((c) => c.query.get('symbol'))).toEqual(['ETH-USDT', 'SOL-USDT']);
+  });
+
+  it('sends nothing for a symbol it cannot write in KuCoin form (not USDT-quoted)', async () => {
+    const { venue, net } = make({});
+    expect(await venue.cancel('K9', 'ETHBTC')).toBeNull();
+    expect(await venue.getOrder('K9', 'ETHBTC')).toBeNull();
+    expect(net.calls).toHaveLength(0);
+  });
+});

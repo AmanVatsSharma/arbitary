@@ -53,9 +53,15 @@ export class ExecutionController {
     return this.executionService.placePair(body, { ip: clientIp(req) });
   }
 
+  /** `?symbol=` is the market of the order (ETHUSDT); the open-orders list gives it with every row. */
   @Post('cancel/:id')
-  async cancelOrder(@Param('id') id: string, @Req() req: RequestLike, @Query('exchange') exchange?: string) {
-    const result = await this.executionService.cancelOrder(id, { ip: clientIp(req) }, exchange);
+  async cancelOrder(
+    @Param('id') id: string,
+    @Req() req: RequestLike,
+    @Query('exchange') exchange?: string,
+    @Query('symbol') symbol?: string,
+  ) {
+    const result = await this.executionService.cancelOrder(id, { ip: clientIp(req) }, exchange, symbol);
     return { order: result ?? { id, status: 'not_found' } };
   }
 }

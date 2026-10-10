@@ -1,4 +1,4 @@
-import { OrderRequestError, parseOrderRequest } from './order-request';
+import { OrderRequestError, parseOrderRequest, parseSymbolOnly } from './order-request';
 
 const ok = { exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002 };
 const codeOf = (input: Record<string, unknown>) => {
@@ -69,5 +69,34 @@ describe('parseOrderRequest', () => {
   it('requires a positive price for limit orders', () => {
     expect(codeOf({ ...ok, type: 'limit' })).toBe('price_invalid');
     expect(codeOf({ ...ok, type: 'limit', price: -1 })).toBe('price_invalid');
+  });
+});
+
+describe('parseSymbolOnly', () => {
+  it('accepts a plain symbol on any exchange', () => {
+    expect(parseSymbolOnly('binance', 'ETHUSDT')).toBe('ETHUSDT');
+    expect(parseSymbolOnly('mexc', 'SOLUSDT')).toBe('SOLUSDT');
+    expect(parseSymbolOnly('okx', '1000SATSUSDT')).toBe('1000SATSUSDT');
+  });
+
+  it.each([undefined, null, 42, '', 'eth/usdt', 'ETH-USDT', 'btc', 'A'.repeat(21)])('rejects %p as symbol_invalid', (value) => {
+    expect(() => parseSymbolOnly('binance', value)).toThrow(OrderRequestError);
+    try {
+      parseSymbolOnly('binance', value);
+    } catch (e) {
+      expect((e as OrderRequestError).code).toBe('symbol_invalid');
+    }
+  });
+
+  it('rejects a symbol that is not USDT-quoted on OKX and KuCoin, as symbol_unsupported', () => {
+    for (const exchange of ['okx', 'kucoin'] as const) {
+      try {
+        parseSymbolOnly(exchange, 'ETHBTC');
+        throw new Error('should have thrown');
+      } catch (e) {
+        expect((e as OrderRequestError).code).toBe('symbol_unsupported');
+      }
+    }
+    expect(parseSymbolOnly('binance', 'ETHBTC')).toBe('ETHBTC');
   });
 });

@@ -26,8 +26,9 @@ export class TradesController {
     @Param('orderId') orderId: string,
     @Req() http: RequestLike,
     @Query('exchange') exchange?: string,
+    @Query('symbol') symbol?: string,
   ): Promise<Order | null> {
-    return this.execution.cancelOrder(orderId, { ip: clientIp(http) }, exchange);
+    return this.execution.cancelOrder(orderId, { ip: clientIp(http) }, exchange, symbol);
   }
 
   /** Open orders of one exchange (?exchange=okx; Binance by default). */

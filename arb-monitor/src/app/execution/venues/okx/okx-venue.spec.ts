@@ -293,3 +293,33 @@ describe('OkxVenue.validateKey', () => {
     expect(venue.isConfigured).toBe(true);
   });
 });
+
+describe('OkxVenue read paths for any symbol', () => {
+  const ethRow = (id: string) => ({ ordId: id, instId: 'ETH-USDT', side: 'buy', ordType: 'limit', sz: '1', px: '2000', accFillSz: '0', avgPx: '', fee: '0', feeCcy: 'USDT', state: 'live', cTime: '1700000000000', uTime: '1700000000500' });
+
+  it('cancels and looks up an order on the symbol it is given, in OKX form', async () => {
+    const { venue, net } = make({
+      'POST /api/v5/trade/cancel-order': [ok([{ ordId: 'O9', sCode: '0', sMsg: '' }])],
+      'GET /api/v5/trade/order': [ok([ethRow('O9')])],
+    });
+    const cancelled = await venue.cancel('O9', 'ETHUSDT');
+    expect(cancelled).toMatchObject({ status: 'cancelled', symbol: 'ETHUSDT', route: 'ETH-USDT' });
+    expect(JSON.parse(net.calls.find((c) => c.path === '/api/v5/trade/cancel-order')!.body as string)).toEqual({ instId: 'ETH-USDT', ordId: 'O9' });
+    expect((await venue.getOrder('O9', 'ETHUSDT'))?.symbol).toBe('ETHUSDT');
+    expect(net.calls.find((c) => c.method === 'GET' && c.path === '/api/v5/trade/order')!.query.get('instId')).toBe('ETH-USDT');
+  });
+
+  it('lists open orders for each symbol it is asked about and skips one that fails', async () => {
+    const { venue, net } = make({ 'GET /api/v5/trade/orders-pending': [ok([ethRow('O5')]), { status: 500, body: {} }] });
+    const open = await venue.getOpenOrders(undefined, ['ETHUSDT', 'SOLUSDT']);
+    expect(open.map((o) => o.id)).toEqual(['O5']);
+    expect(net.calls.filter((c) => c.path === '/api/v5/trade/orders-pending').map((c) => c.query.get('instId'))).toEqual(['ETH-USDT', 'SOL-USDT']);
+  });
+
+  it('sends nothing for a symbol it cannot write in OKX form (not USDT-quoted)', async () => {
+    const { venue, net } = make({});
+    expect(await venue.cancel('O9', 'ETHBTC')).toBeNull();
+    expect(await venue.getOrder('O9', 'ETHBTC')).toBeNull();
+    expect(net.calls).toHaveLength(0);
+  });
+});

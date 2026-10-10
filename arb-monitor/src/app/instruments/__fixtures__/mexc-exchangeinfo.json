@@ -1,0 +1,56 @@
+{
+ "timezone": "UTC",
+ "serverTime": 1791612137857,
+ "symbols": [
+  {
+   "symbol": "ETHUSDT",
+   "status": "1",
+   "baseAsset": "ETH",
+   "quoteAsset": "USDT",
+   "isSpotTradingAllowed": true,
+   "permissions": [
+    "SPOT"
+   ]
+  },
+  {
+   "symbol": "BTCUSDT",
+   "status": "1",
+   "baseAsset": "BTC",
+   "quoteAsset": "USDT",
+   "isSpotTradingAllowed": true,
+   "permissions": [
+    "SPOT"
+   ]
+  },
+  {
+   "symbol": "SOLUSDT",
+   "status": "1",
+   "baseAsset": "SOL",
+   "quoteAsset": "USDT",
+   "isSpotTradingAllowed": true,
+   "permissions": [
+    "SPOT"
+   ]
+  },
+  {
+   "symbol": "PALMAIUSDT",
+   "status": "1",
+   "baseAsset": "PALMAI",
+   "quoteAsset": "USDT",
+   "isSpotTradingAllowed": false,
+   "permissions": [
+    "SPOT"
+   ]
+  },
+  {
+   "symbol": "NMRETH",
+   "status": "1",
+   "baseAsset": "NMR",
+   "quoteAsset": "ETH",
+   "isSpotTradingAllowed": true,
+   "permissions": [
+    "SPOT"
+   ]
+  }
+ ]
+}

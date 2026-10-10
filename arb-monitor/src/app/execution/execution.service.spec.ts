@@ -17,6 +17,7 @@ function setup(over: {
   guardrails?: Record<string, unknown>;
   enabled?: Array<'binance' | 'okx' | 'kucoin' | 'mexc'>;
   extraVenues?: Array<Record<string, unknown>>;
+  db?: Record<string, unknown>;
 } = {}) {
   const venueDouble = (id: string, label: string, extra: Record<string, unknown> = {}) => ({
     id,
@@ -40,6 +41,8 @@ function setup(over: {
     saveOrder: jest.fn(async (_order: unknown) => undefined),
     saveFill: jest.fn(async (_fill: unknown) => undefined),
     loadFills: jest.fn(async () => []),
+    openOrderSymbols: jest.fn(async (_exchange: string) => [] as string[]),
+    ...over.db,
   };
   const guardrails = {
     check: jest.fn(async (_input: unknown) => ({ allowed: true, violations: [], notionalUsd: 120 })),
@@ -239,5 +242,62 @@ describe('ExecutionService per-exchange read paths', () => {
     const { service } = setup();
     await expect(service.getAccountBalance('coinbase' as never)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.getOpenOrders('coinbase')).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('ExecutionService symbol-aware cancel and open orders', () => {
+  const withOkx = (okx: Record<string, unknown> = {}, db: Record<string, unknown> = {}) =>
+    setup({ enabled: ['binance', 'okx'], extraVenues: [{ id: 'okx', label: 'OKX', ...okx }], db });
+
+  it('cancels in the market the caller names', async () => {
+    const { service, strategy, audit } = setup();
+    await service.cancelOrder('77', { ip: '203.0.113.9' }, 'binance', 'ETHUSDT');
+    expect(strategy.cancel).toHaveBeenCalledWith('77', 'ETHUSDT');
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'order.cancel', detail: expect.objectContaining({ orderId: '77', symbol: 'ETHUSDT' }) }),
+    );
+  });
+
+  it('cancels in the default market when no symbol is given, exactly as before', async () => {
+    const { service, strategy } = setup();
+    await service.cancelOrder('77');
+    expect(strategy.cancel).toHaveBeenCalledWith('77');
+  });
+
+  it('refuses a malformed symbol (400) before anything is sent to the exchange', async () => {
+    const { service, strategy, audit } = setup();
+    await expect(service.cancelOrder('77', {}, 'binance', 'eth/usdt')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'symbol_invalid' }),
+    });
+    expect(strategy.cancel).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'order.cancel', outcome: 'rejected' }));
+  });
+
+  it('refuses a symbol OKX cannot trade (not USDT-quoted)', async () => {
+    const { service, extra } = withOkx();
+    await expect(service.cancelOrder('O1', {}, 'okx', 'ETHBTC')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'symbol_unsupported' }),
+    });
+    expect((extra[0] as any).cancel).not.toHaveBeenCalled();
+  });
+
+  it('lists open orders in every market the app has an unfinished order in, plus the default one', async () => {
+    const openOrderSymbols = jest.fn(async (_exchange: string) => ['ETHUSDT', 'SOLUSDT']);
+    const { service, extra } = withOkx({}, { openOrderSymbols });
+    await service.getOpenOrders('okx');
+    expect(openOrderSymbols).toHaveBeenCalledWith('okx');
+    expect((extra[0] as any).getOpenOrders).toHaveBeenCalledWith('okx', ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+  });
+
+  it('does not repeat the default market when the ledger already has it', async () => {
+    const { service, strategy } = setup({ db: { openOrderSymbols: jest.fn(async () => ['BTCUSDT', 'ETHUSDT']) } });
+    await service.getOpenOrders();
+    expect(strategy.getOpenOrders).toHaveBeenCalledWith('binance', ['BTCUSDT', 'ETHUSDT']);
+  });
+
+  it('still lists the default market when the ledger cannot be read', async () => {
+    const { service, strategy } = setup({ db: { openOrderSymbols: jest.fn(async () => { throw new Error('db down'); }) } });
+    await service.getOpenOrders();
+    expect(strategy.getOpenOrders).toHaveBeenCalledWith('binance', ['BTCUSDT']);
   });
 });

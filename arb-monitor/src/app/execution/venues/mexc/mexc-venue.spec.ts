@@ -307,3 +307,33 @@ describe('MexcVenue.validateKey', () => {
     expect(venue.isConfigured).toBe(true);
   });
 });
+
+describe('MexcVenue read paths for any symbol', () => {
+  const ethRow = (id: string) => ({ symbol: 'ETHUSDT', orderId: id, side: 'BUY', type: 'LIMIT', origQty: '1', executedQty: '0', price: '2000', status: 'NEW', time: 1700000000000, updateTime: 1700000000500 });
+
+  it('cancels and looks up an order on the symbol it is given', async () => {
+    const { venue, net } = make({
+      'DELETE /api/v3/order': [{ body: { symbol: 'ETHUSDT', orderId: 'M9', status: 'CANCELED' } }],
+      'GET /api/v3/order': [{ body: ethRow('M9') }],
+    });
+    const cancelled = await venue.cancel('M9', 'ETHUSDT');
+    expect(cancelled).toMatchObject({ status: 'cancelled', symbol: 'ETHUSDT', route: 'ETHUSDT' });
+    expect(net.calls.find((c) => c.method === 'DELETE')!.query.get('symbol')).toBe('ETHUSDT');
+    expect((await venue.getOrder('M9', 'ETHUSDT'))?.symbol).toBe('ETHUSDT');
+    expect(net.calls.find((c) => c.method === 'GET' && c.path === '/api/v3/order')!.query.get('symbol')).toBe('ETHUSDT');
+  });
+
+  it('lists open orders for each symbol it is asked about and skips one that fails', async () => {
+    const { venue, net } = make({ 'GET /api/v3/openOrders': [{ body: [ethRow('M5')] }, { status: 500, body: {} }] });
+    const open = await venue.getOpenOrders(undefined, ['ETHUSDT', 'SOLUSDT']);
+    expect(open.map((o) => o.id)).toEqual(['M5']);
+    expect(net.calls.filter((c) => c.path === '/api/v3/openOrders').map((c) => c.query.get('symbol'))).toEqual(['ETHUSDT', 'SOLUSDT']);
+  });
+
+  it('sends nothing for a symbol that is not in the plain form', async () => {
+    const { venue, net } = make({});
+    expect(await venue.cancel('M9', 'eth/usdt')).toBeNull();
+    expect(await venue.getOrder('M9', 'eth/usdt')).toBeNull();
+    expect(net.calls).toHaveLength(0);
+  });
+});

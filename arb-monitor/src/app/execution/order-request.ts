@@ -36,6 +36,24 @@ const USDT_QUOTED_RE = /^[A-Z0-9]{2,15}USDT$/;
 const NEEDS_USDT: Partial<Record<ExchangeType, string>> = { okx: 'OKX', kucoin: 'KuCoin' };
 
 /**
+ * Validates a symbol on its own (for example the market of an order being cancelled), with the same rules a new
+ * order's symbol must meet on that exchange: the app's plain form, and USDT-quoted on OKX and KuCoin.
+ */
+export function parseSymbolOnly(exchange: ExchangeType, symbol: unknown): string {
+  if (typeof symbol !== 'string' || !SYMBOL_RE.test(symbol)) {
+    throw new OrderRequestError('symbol_invalid', `"${String(symbol)}" is not a valid symbol (example: BTCUSDT).`);
+  }
+  const needsUsdt = NEEDS_USDT[exchange];
+  if (needsUsdt && !USDT_QUOTED_RE.test(symbol)) {
+    throw new OrderRequestError(
+      'symbol_unsupported',
+      `${needsUsdt} orders support symbols quoted in USDT, for example BTCUSDT.`,
+    );
+  }
+  return symbol;
+}
+
+/**
  * Validates an untrusted order request. `exchange`, if present, must be one of the four venues
  * (absent means binance); the symbol is explicit and exact (no normalising).
  */
@@ -60,16 +78,7 @@ export function parseOrderRequest(input: {
   if (typeof input.symbol !== 'string' || input.symbol.length === 0) {
     throw new OrderRequestError('symbol_required', 'A symbol such as BTCUSDT is required.');
   }
-  if (!SYMBOL_RE.test(input.symbol)) {
-    throw new OrderRequestError('symbol_invalid', `"${input.symbol}" is not a valid symbol (example: BTCUSDT).`);
-  }
-  const needsUsdt = NEEDS_USDT[exchange];
-  if (needsUsdt && !USDT_QUOTED_RE.test(input.symbol)) {
-    throw new OrderRequestError(
-      'symbol_unsupported',
-      `${needsUsdt} orders support symbols quoted in USDT, for example BTCUSDT.`,
-    );
-  }
+  parseSymbolOnly(exchange, input.symbol);
   if (input.side !== 'buy' && input.side !== 'sell') {
     throw new OrderRequestError('side_invalid', 'Side must be "buy" or "sell".');
   }
