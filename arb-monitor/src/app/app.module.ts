@@ -16,6 +16,7 @@ import { MicrostructureModule } from './microstructure/microstructure.module';
 import { InstrumentsModule } from './instruments/instruments.module';
 import { MarketDataModule } from './marketdata/marketdata.module';
 import { ScannerModule } from './scanner/scanner.module';
+import { TraderModule } from './trader/trader.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { ScannerModule } from './scanner/scanner.module';
     InstrumentsModule,
     MarketDataModule,
     ScannerModule,
+    TraderModule,
   ],
 })
 export class AppModule { }

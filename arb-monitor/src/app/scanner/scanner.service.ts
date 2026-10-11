@@ -5,6 +5,8 @@ import { DatabaseService } from '../database/database.service';
 import { InstrumentsService } from '../instruments/instruments.service';
 import { LatencyService } from '../latency-checker/latency.service';
 import { MarketDataService } from '../marketdata/marketdata.service';
+import type { ArbitrageSettingsService } from '../trader/settings.service';
+import { ARBITRAGE_SETTINGS } from '../trader/tokens';
 import { sizeFromBooks } from './depth';
 import { scanQuotes, type ScanQuote } from './scan';
 import { ShadowTracker, summarizeShadow } from './shadow';
@@ -60,6 +62,7 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
     private readonly db: DatabaseService,
     @Optional() private readonly latency?: LatencyService,
     @Optional() @Inject(SCANNER_OPTIONS) options?: Partial<ScannerOptions>,
+    @Optional() @Inject(ARBITRAGE_SETTINGS) private readonly settings?: ArbitrageSettingsService,
   ) {
     this.opts = {
       enabled: appConfig.scannerEnabled,
@@ -117,12 +120,13 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
         quotes.push({ exchange: target.exchange, symbol: i.symbol, base: i.base, bid: i.bid, ask: i.ask, volume24hUsd: i.volume24hUsd, ageMs: i.ageMs });
       }
     }
+    const eff = this.effective();
     const scan = scanQuotes(quotes, {
-      feeBps: this.opts.feeBps,
+      feeBps: eff.feeBps,
       maxAgeMs: this.opts.maxAgeMs,
-      minVolumeUsd: this.opts.minVolumeUsd,
-      maxGrossBps: this.opts.maxGrossBps,
-      maxSpreadBps: this.opts.maxSpreadBps,
+      minVolumeUsd: eff.minVolumeUsd,
+      maxGrossBps: eff.maxGrossBps,
+      maxSpreadBps: eff.maxSpreadBps,
     });
 
     // Only the clean, profitable few get their order books read: that is where the size and profit are worth knowing.
@@ -146,10 +150,17 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
         this.marketData.depth({ exchange: c.buyExchange, symbol: c.symbol, levels: BOOK_LEVELS }),
         this.marketData.depth({ exchange: c.sellExchange, symbol: c.symbol, levels: BOOK_LEVELS }),
       ]);
-      c.sizing = sizeFromBooks(buyBook.asks, sellBook.bids, this.opts.feeBps[c.buyExchange], this.opts.feeBps[c.sellExchange], this.opts.maxNotionalUsd, now);
+      const fees = this.effective().feeBps;
+      c.sizing = sizeFromBooks(buyBook.asks, sellBook.bids, fees[c.buyExchange], fees[c.sellExchange], this.opts.maxNotionalUsd, now);
     } catch {
       c.sizing = null; // the books were not available (busy, an exchange error): the gap is still listed, unsized
     }
+  }
+
+  /** The fees and thresholds in force: the editable settings when there are some, else what the server was started with. */
+  private effective(): Pick<ScannerOptions, 'feeBps' | 'minVolumeUsd' | 'maxGrossBps' | 'maxSpreadBps'> {
+    const live = this.settings?.get().scanner;
+    return live ?? { feeBps: this.opts.feeBps, minVolumeUsd: this.opts.minVolumeUsd, maxGrossBps: this.opts.maxGrossBps, maxSpreadBps: this.opts.maxSpreadBps };
   }
 
   /** The delay an order to this exchange would face, from the latency probe; null when it has not answered. */
@@ -173,12 +184,13 @@ export class ScannerService implements OnModuleInit, OnModuleDestroy {
   }
 
   status(): ScannerStatus {
+    const eff = this.effective();
     return {
       enabled: this.opts.enabled,
       lastScanAt: this.lastScanAt,
       scanIntervalMs: this.opts.intervalMs,
-      feeBps: { ...this.opts.feeBps },
-      limits: { maxGrossBps: this.opts.maxGrossBps, minVolumeUsd: this.opts.minVolumeUsd, maxSpreadBps: this.opts.maxSpreadBps, maxNotionalUsd: this.opts.maxNotionalUsd },
+      feeBps: { ...eff.feeBps },
+      limits: { maxGrossBps: eff.maxGrossBps, minVolumeUsd: eff.minVolumeUsd, maxSpreadBps: eff.maxSpreadBps, maxNotionalUsd: this.opts.maxNotionalUsd },
     };
   }
 }

@@ -6,3 +6,4 @@ export * from './lib/pair-types';
 export * from './lib/instrument-types';
 export * from './lib/market-types';
 export * from './lib/scanner-types';
+export * from './lib/trader-types';

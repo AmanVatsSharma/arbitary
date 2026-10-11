@@ -21,6 +21,12 @@ export class DatabaseUnavailableError extends Error {
  *
  * Schema is namespaced to this project only (tables prefixed arb_).
  */
+/** The two history tables the data page can inspect and prune: each with its time column (epoch ms). Fixed names, never user input. */
+const HISTORY_TABLES = {
+    arb_shadow: { column: 'closed_at', label: 'Gaps the scanner saw' },
+    arb_bot_trades: { column: 'at', label: 'Auto-trader trades' },
+} as const;
+
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(DatabaseService.name);
@@ -162,6 +168,26 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         sell_rtt_ms         INTEGER
       );
       CREATE INDEX IF NOT EXISTS arb_shadow_closed_idx ON arb_shadow (closed_at DESC);
+
+      CREATE TABLE IF NOT EXISTS arb_bot_trades (
+        id                  TEXT PRIMARY KEY,
+        mode                TEXT NOT NULL,
+        at                  BIGINT NOT NULL,
+        symbol              TEXT NOT NULL,
+        buy_exchange        TEXT NOT NULL,
+        sell_exchange       TEXT NOT NULL,
+        qty                 NUMERIC NOT NULL,
+        notional_usd        NUMERIC NOT NULL,
+        expected_net_bps    NUMERIC NOT NULL,
+        expected_profit_usd NUMERIC NOT NULL,
+        realized_profit_usd NUMERIC,
+        status              TEXT NOT NULL,
+        latency_ms          INTEGER,
+        buy_order_id        TEXT,
+        sell_order_id       TEXT,
+        note                TEXT
+      );
+      CREATE INDEX IF NOT EXISTS arb_bot_trades_at_idx ON arb_bot_trades (at DESC);
     `);
     }
 
@@ -215,6 +241,111 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             buyRttMs: num(row.buy_rtt_ms),
             sellRttMs: num(row.sell_rtt_ms),
         }));
+    }
+
+    /** One decision of the arbitrage trader: simulated in a dry run, real when live. History only: best-effort. */
+    async saveTrade(t: import('@arb-monitor/shared-types').TraderTrade): Promise<void> {
+        await this.query(
+            `INSERT INTO arb_bot_trades
+         (id, mode, at, symbol, buy_exchange, sell_exchange, qty, notional_usd, expected_net_bps, expected_profit_usd,
+          realized_profit_usd, status, latency_ms, buy_order_id, sell_order_id, note)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+       ON CONFLICT (id) DO UPDATE SET
+         realized_profit_usd = EXCLUDED.realized_profit_usd, status = EXCLUDED.status, latency_ms = EXCLUDED.latency_ms,
+         buy_order_id = EXCLUDED.buy_order_id, sell_order_id = EXCLUDED.sell_order_id, note = EXCLUDED.note`,
+            [
+                t.id, t.mode, t.at, t.symbol, t.buyExchange, t.sellExchange, t.qty, t.notionalUsd, t.expectedNetBps, t.expectedProfitUsd,
+                t.realizedProfitUsd, t.status, t.latencyMs, t.buyOrderId, t.sellOrderId, t.note,
+            ],
+        );
+    }
+
+    /** Trades since a time (epoch ms), newest first, optionally of one mode. Empty when the database is unavailable. */
+    async loadTrades(sinceMs: number, limit: number, mode?: 'dry_run' | 'live'): Promise<import('@arb-monitor/shared-types').TraderTrade[]> {
+        const res = await this.query(
+            `SELECT id, mode, at, symbol, buy_exchange, sell_exchange, qty, notional_usd, expected_net_bps, expected_profit_usd,
+                realized_profit_usd, status, latency_ms, buy_order_id, sell_order_id, note
+           FROM arb_bot_trades
+          WHERE at >= $1${mode ? ' AND mode = $3' : ''}
+          ORDER BY at DESC
+          LIMIT $2`,
+            mode ? [sinceMs, limit, mode] : [sinceMs, limit],
+        );
+        const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+        return (res?.rows ?? []).map((r) => ({
+            id: String(r.id),
+            mode: r.mode,
+            at: Number(r.at),
+            symbol: String(r.symbol),
+            buyExchange: r.buy_exchange,
+            sellExchange: r.sell_exchange,
+            qty: Number(r.qty),
+            notionalUsd: Number(r.notional_usd),
+            expectedNetBps: Number(r.expected_net_bps),
+            expectedProfitUsd: Number(r.expected_profit_usd),
+            realizedProfitUsd: num(r.realized_profit_usd),
+            status: r.status,
+            latencyMs: num(r.latency_ms),
+            buyOrderId: r.buy_order_id ?? null,
+            sellOrderId: r.sell_order_id ?? null,
+            note: r.note ?? null,
+        }));
+    }
+
+    /** What the trader made since a time, by mode and by symbol. */
+    async tradeSummary(sinceMs: number, windowHours: number): Promise<import('@arb-monitor/shared-types').TraderSummary> {
+        const byMode = await this.query(
+            `SELECT mode, COUNT(*)::int AS trades,
+                COUNT(*) FILTER (WHERE COALESCE(realized_profit_usd, 0) > 0)::int AS wins,
+                COALESCE(SUM(realized_profit_usd), 0) AS profit, AVG(latency_ms) AS avg_latency
+           FROM arb_bot_trades WHERE at >= $1 GROUP BY mode ORDER BY mode`,
+            [sinceMs],
+        );
+        const bySymbol = await this.query(
+            `SELECT symbol, mode, COUNT(*)::int AS trades, COALESCE(SUM(realized_profit_usd), 0) AS profit
+           FROM arb_bot_trades WHERE at >= $1 GROUP BY symbol, mode ORDER BY profit DESC LIMIT 10`,
+            [sinceMs],
+        );
+        return {
+            windowHours,
+            rows: (byMode?.rows ?? []).map((r) => ({
+                mode: r.mode,
+                trades: Number(r.trades),
+                wins: Number(r.wins),
+                profitUsd: Number(r.profit),
+                feesAssumedUsd: null,
+                avgLatencyMs: r.avg_latency === null || r.avg_latency === undefined ? null : Number(r.avg_latency),
+            })),
+            bySymbol: (bySymbol?.rows ?? []).map((r) => ({ symbol: String(r.symbol), mode: r.mode, trades: Number(r.trades), profitUsd: Number(r.profit) })),
+        };
+    }
+
+    /** Rows, age and size of the two history tables, for the data page. */
+    async dataStats(): Promise<import('@arb-monitor/shared-types').DataStats> {
+        const tables: import('@arb-monitor/shared-types').DataTableStats[] = [];
+        for (const [table, meta] of Object.entries(HISTORY_TABLES)) {
+            const res = await this.query(
+                `SELECT COUNT(*)::int AS n, MIN(${meta.column}) AS oldest, MAX(${meta.column}) AS newest, pg_total_relation_size('${table}') AS bytes FROM ${table}`,
+            );
+            const row = res?.rows[0];
+            tables.push({
+                table,
+                label: meta.label,
+                rows: row ? Number(row.n) : 0,
+                oldestAt: row && row.oldest !== null && row.oldest !== undefined ? Number(row.oldest) : null,
+                newestAt: row && row.newest !== null && row.newest !== undefined ? Number(row.newest) : null,
+                bytes: row && row.bytes !== null && row.bytes !== undefined ? Number(row.bytes) : null,
+            });
+        }
+        return { tables };
+    }
+
+    /** Deletes history older than a time (epoch ms) from one of the two history tables; returns how many rows went. */
+    async pruneOlderThan(table: keyof typeof HISTORY_TABLES, beforeMs: number): Promise<number> {
+        const meta = HISTORY_TABLES[table];
+        if (!meta) throw new Error(`${String(table)} is not a history table`);
+        const res = await this.queryStrict(`DELETE FROM ${table} WHERE ${meta.column} < $1`, [beforeMs]);
+        return res.rowCount ?? 0;
     }
 
     /** Like query(), but throws instead of swallowing: use where a missing DB must stop the action. */

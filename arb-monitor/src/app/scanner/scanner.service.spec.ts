@@ -180,3 +180,31 @@ describe('ScannerService status', () => {
     });
   });
 });
+
+describe('ScannerService with editable settings', () => {
+  it('uses the fees and thresholds from the settings when there are some, so a VIP fee tier changes the net gaps', async () => {
+    const { svc } = make();
+    await svc.scan();
+    const standard = svc.opportunities({ limit: 5, minNetBps: -1000, includeFlagged: true }).items.find((i) => i.symbol === 'BTCUSDT')!.netBps;
+
+    const cheap = {
+      get: () => ({ mode: 'off', trader: {}, scanner: { feeBps: { binance: 0, okx: 0, kucoin: 0, mexc: 0 }, minVolumeUsd: 250_000, maxGrossBps: 300, maxSpreadBps: 50 } }),
+    };
+    const made = make();
+    (made.svc as unknown as { settings: unknown }).settings = cheap;
+    await made.svc.scan();
+    const free = made.svc.opportunities({ limit: 5, minNetBps: -1000, includeFlagged: true }).items.find((i) => i.symbol === 'BTCUSDT')!.netBps;
+    expect(free).toBeGreaterThan(standard + 14); // 15 bps of fees gone
+    expect(made.svc.status().feeBps).toEqual({ binance: 0, okx: 0, kucoin: 0, mexc: 0 });
+  });
+
+  it('flags a thin leg by the threshold in the settings, not the one it started with', async () => {
+    const made = make();
+    (made.svc as unknown as { settings: unknown }).settings = {
+      get: () => ({ mode: 'off', trader: {}, scanner: { feeBps: FEES, minVolumeUsd: 10_000_000, maxGrossBps: 300, maxSpreadBps: 50 } }),
+    };
+    await made.svc.scan();
+    const xyz = made.svc.opportunities({ limit: 5, minNetBps: -1000, includeFlagged: true }).items.find((i) => i.symbol === 'XYZUSDT')!;
+    expect(xyz.flags).toContain('thin'); // volume 5M is under the 10M floor
+  });
+});
