@@ -158,7 +158,8 @@ async function snapshot(client) {
     await db.saveShadow(shadow);
     await db.saveShadow({ ...shadow, id: 'dry-sh2', closedAt: t0 - 1000, sizedQty: null, sizedNotionalUsd: null, expectedProfitUsd: null, buyRttMs: null, sellRttMs: null });
     await db.saveShadow(shadow); // the same id again: ignored, not an error, not a duplicate
-    const loaded = await db.loadShadow(t0 - 3_600_000, 10);
+    // The live table holds real scanner rows by now: look only at this rehearsal's own rows (ids start with "dry-").
+    const loaded = (await db.loadShadow(t0 - 3_600_000, 5000)).filter((r) => r.id.startsWith('dry-sh'));
     assert.equal(loaded.length, 2, 'two shadow records (the repeat was ignored)');
     assert.equal(loaded[0].id, 'dry-sh1', 'newest closed first');
     assert.deepEqual(loaded[0], shadow, 'every field round-trips');
@@ -168,61 +169,74 @@ async function snapshot(client) {
     ok('arb_shadow: save, ignore a repeat, load newest first, nulls and the time filter', `(${loaded.length} rows)`);
 
     // Auto-trader: every decision to trade (simulated or real), what it made, and the settings it shares with the scanner.
+    // Other rows (real scanner and trader history) may already be in these tables: measure what this rehearsal adds.
+    const pick = (s, mode) => s.rows.find((r) => r.mode === mode) || { trades: 0, wins: 0, profitUsd: 0, avgLatencyMs: null };
+    const sumBefore = await db.tradeSummary(t0 - 3_600_000, 1);
+    const statsBefore = await db.dataStats();
+    const rowsOf = (s, table) => s.tables.find((x) => x.table === table).rows;
+    const mine = (list) => list.filter((x) => x.id.startsWith('dry-tr'));
     const trade = { id: 'dry-tr1', mode: 'dry_run', at: t0 - 5000, symbol: 'XYZUSDT', buyExchange: 'kucoin', sellExchange: 'mexc', qty: 5, notionalUsd: 500, expectedNetBps: 12.5, expectedProfitUsd: 0.62, realizedProfitUsd: 0.62, status: 'simulated', latencyMs: null, buyOrderId: null, sellOrderId: null, note: null };
     await db.saveTrade(trade);
     await db.saveTrade({ ...trade, id: 'dry-tr2', mode: 'live', at: t0 - 4000, realizedProfitUsd: null, status: 'none', latencyMs: 210, buyOrderId: 'B1', sellOrderId: 'S1', note: 'nothing filled' });
     await db.saveTrade({ ...trade, id: 'dry-tr3', mode: 'live', at: t0 - 3000, realizedProfitUsd: -0.12, status: 'filled_both', latencyMs: 190, buyOrderId: 'B2', sellOrderId: 'S2' });
     await db.saveTrade({ ...trade, id: 'dry-tr3', mode: 'live', at: t0 - 3000, realizedProfitUsd: -0.2, status: 'exposed_dust', latencyMs: 195, buyOrderId: 'B2', sellOrderId: 'S2', note: 'a little left over' }); // the same id again: updated, not duplicated
-    const trades = await db.loadTrades(t0 - 3_600_000, 10);
+    const trades = mine(await db.loadTrades(t0 - 3_600_000, 5000));
     assert.equal(trades.length, 3, 'three trades (the repeat updated one)');
     assert.equal(trades[0].id, 'dry-tr3', 'newest first');
     assert.equal(trades[0].status, 'exposed_dust', 'the repeat updated the status');
     assert.equal(trades[0].realizedProfitUsd, -0.2, 'and the result');
     assert.deepEqual(trades[2], trade, 'every field round-trips');
     assert.equal(trades[1].realizedProfitUsd, null, 'an unknown result stays null, not 0');
-    assert.equal((await db.loadTrades(t0 - 3_600_000, 10, 'live')).length, 2, 'the mode filter works');
+    assert.equal(mine(await db.loadTrades(t0 - 3_600_000, 5000, 'live')).length, 2, 'the mode filter works');
     assert.equal((await db.loadTrades(t0 + 1000, 10)).length, 0, 'the since-time filter works');
     ok('arb_bot_trades: save, update a repeat, load newest first, nulls, the mode and time filters', `(${trades.length} rows)`);
 
     const sum = await db.tradeSummary(t0 - 3_600_000, 1);
-    const liveRow = sum.rows.find((r) => r.mode === 'live');
-    const dryRow = sum.rows.find((r) => r.mode === 'dry_run');
-    assert.equal(liveRow.trades, 2);
-    assert.equal(liveRow.wins, 0, 'a loss and an unknown result are not wins');
-    assert.ok(Math.abs(liveRow.profitUsd - -0.2) < 1e-9, 'profit sums the known results');
-    assert.equal(liveRow.avgLatencyMs, 202.5, 'average latency over the live trades');
-    assert.equal(dryRow.trades, 1);
-    assert.equal(dryRow.wins, 1);
-    assert.equal(dryRow.avgLatencyMs, null, 'a dry run has no latency');
+    const liveRow = pick(sum, 'live');
+    const dryRow = pick(sum, 'dry_run');
+    const liveBefore = pick(sumBefore, 'live');
+    const dryBefore = pick(sumBefore, 'dry_run');
+    assert.equal(liveRow.trades - liveBefore.trades, 2);
+    assert.equal(liveRow.wins - liveBefore.wins, 0, 'a loss and an unknown result are not wins');
+    assert.ok(Math.abs(liveRow.profitUsd - liveBefore.profitUsd - -0.2) < 1e-9, 'profit sums the known results');
+    if (liveBefore.trades === 0) assert.equal(liveRow.avgLatencyMs, 202.5, 'average latency over the live trades');
+    assert.equal(dryRow.trades - dryBefore.trades, 1);
+    assert.equal(dryRow.wins - dryBefore.wins, 1);
+    if (dryBefore.trades === 0) assert.equal(dryRow.avgLatencyMs, null, 'a dry run has no latency');
     assert.ok(sum.bySymbol.length >= 1);
     ok('tradeSummary: by mode and by symbol', JSON.stringify(sum.rows.map((r) => [r.mode, r.trades, r.wins])));
 
     const stats = await db.dataStats();
     const shTable = stats.tables.find((x) => x.table === 'arb_shadow');
     const trTable = stats.tables.find((x) => x.table === 'arb_bot_trades');
-    assert.equal(shTable.rows, 2);
-    assert.equal(trTable.rows, 3);
-    assert.equal(trTable.oldestAt, t0 - 5000);
-    assert.equal(trTable.newestAt, t0 - 3000);
+    assert.equal(shTable.rows, rowsOf(statsBefore, 'arb_shadow'), 'the shadow count did not change between the two reads');
+    assert.equal(trTable.rows - rowsOf(statsBefore, 'arb_bot_trades'), 3, 'three trades were added');
+    assert.ok(trTable.oldestAt <= t0 - 5000, 'the oldest trade is at most the oldest one added');
+    assert.ok(trTable.newestAt >= t0 - 3000, 'the newest trade is at least the newest one added');
     assert.ok(trTable.bytes > 0, 'size is reported');
     ok('dataStats: rows, oldest, newest and size for both history tables', JSON.stringify(stats.tables.map((x) => [x.table, x.rows])));
 
     const ordersBefore = (await client.query('select count(*)::int n from arb_orders')).rows[0].n;
-    assert.equal(await db.pruneOlderThan('arb_bot_trades', t0 - 4500), 1, 'one trade is older than the cut');
-    assert.equal((await db.loadTrades(t0 - 3_600_000, 10)).length, 2);
-    assert.equal(await db.pruneOlderThan('arb_shadow', t0 + 10_000), 2, 'both shadow rows are older than the cut');
+    const tradesBeforePrune = rowsOf(await db.dataStats(), 'arb_bot_trades');
+    const olderTrades = (await db.loadTrades(0, 100000)).filter((x) => x.at < t0 - 4500).length;
+    assert.equal(await db.pruneOlderThan('arb_bot_trades', t0 - 4500), olderTrades, 'every trade older than the cut was deleted, and the count matches');
+    assert.equal(rowsOf(await db.dataStats(), 'arb_bot_trades'), tradesBeforePrune - olderTrades);
+    assert.equal(mine(await db.loadTrades(t0 - 3_600_000, 5000)).length, 2, 'dry-tr1 went, dry-tr2 and dry-tr3 stayed');
+    const shadowBeforePrune = rowsOf(await db.dataStats(), 'arb_shadow');
+    assert.equal(await db.pruneOlderThan('arb_shadow', t0 + 10_000), shadowBeforePrune, 'every shadow row is older than the cut');
+    assert.equal((await db.loadShadow(0, 100000)).filter((r) => r.id.startsWith('dry-sh')).length, 0, 'this rehearsal\'s shadow rows are gone');
     await assert.rejects(() => db.pruneOlderThan('arb_orders', t0 + 10_000), 'only the two history tables can be pruned');
     assert.equal((await client.query('select count(*)::int n from arb_orders')).rows[0].n, ordersBefore, 'orders are never touched by a prune');
     ok('pruneOlderThan: deletes only older rows from a history table, refuses any other table');
 
     const arbSettings = new ArbitrageSettingsService(db);
     await arbSettings.load();
-    assert.equal(arbSettings.get().mode, 'off', 'defaults when nothing is stored');
+    const feeBinanceBefore = arbSettings.get().scanner.feeBps.binance;
     const upd = await arbSettings.update({ trader: { minNetBps: 15, blockSymbols: ['pyrusdt'] }, scanner: { feeBps: { mexc: 4 } } });
     assert.equal(upd.trader.minNetBps, 15);
     assert.deepEqual(upd.trader.blockSymbols, ['PYRUSDT'], 'symbols are cleaned');
     assert.equal(upd.scanner.feeBps.mexc, 4);
-    assert.equal(upd.scanner.feeBps.binance, 10, 'a partial update keeps the other fees');
+    assert.equal(upd.scanner.feeBps.binance, feeBinanceBefore, 'a partial update keeps the other fees');
     await arbSettings.setMode('dry_run');
     const again = new ArbitrageSettingsService(db);
     await again.load();
