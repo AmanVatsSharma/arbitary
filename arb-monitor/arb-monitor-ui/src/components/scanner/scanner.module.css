@@ -93,3 +93,407 @@
   flex-direction: column;
   gap: 6px;
 }
+
+/* ───────── Tabs ───────── */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tab,
+.tabOn {
+  padding: 9px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--text-primary);
+}
+.tabOn {
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ───────── Banners ───────── */
+.liveBanner,
+.dryBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-radius: var(--radius-panel);
+  font-size: 13px;
+}
+.liveBanner {
+  border: 1px solid rgba(240, 97, 109, 0.55);
+  background: var(--sell-dim);
+  color: var(--text-primary);
+}
+.liveBanner strong {
+  color: var(--sell);
+}
+.dryBanner {
+  border: 1px solid var(--border);
+  background: var(--accent-dim);
+  color: var(--text-secondary);
+}
+.dryBanner strong {
+  color: var(--accent);
+}
+.linkBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.linkBtn:hover {
+  color: var(--accent-hover);
+}
+
+/* ───────── Filters ───────── */
+.filters,
+.filtersInline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.filtersInline {
+  padding-top: 12px;
+}
+.chipsWrap {
+  display: grid;
+  gap: 6px;
+}
+.chipsLabel {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip,
+.chipOn {
+  padding: 5px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip:hover {
+  color: var(--text-primary);
+  border-color: var(--text-tertiary);
+}
+.chipOn {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.count {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.filtersInline .count {
+  padding: 0 0 6px;
+  margin-left: auto;
+}
+.more {
+  margin: 0;
+  padding: 12px 16px;
+  text-align: center;
+}
+.more button {
+  padding: 6px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.more button:hover {
+  border-color: var(--text-tertiary);
+}
+
+/* ───────── Table helpers ───────── */
+.sortBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.sortBtn:hover {
+  color: var(--text-primary);
+}
+.sortOn {
+  color: var(--accent);
+}
+.clickRow {
+  cursor: pointer;
+}
+.clickRow:hover td {
+  background: var(--bg-raised);
+}
+.pairBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pairBtn:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.noteCell {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ───────── Opportunity dialog ───────── */
+.detail {
+  display: grid;
+  gap: 14px;
+  min-width: min(520px, 100%);
+}
+.detailRows {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+.detailRows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 12px;
+}
+.detailRows > div + div {
+  border-top: 1px solid var(--border-subtle);
+}
+.detailRows dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.detailRows dd {
+  margin: 0;
+  font-size: 13px;
+}
+.detailTotal {
+  background: var(--bg-raised);
+  font-weight: 600;
+}
+.detailBlock h3 {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.detailBlock p,
+.detailMuted {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.detailMuted {
+  color: var(--text-tertiary);
+}
+.detailFlags {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.detailLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  font-size: 12px;
+}
+.detailLinks a {
+  color: var(--accent);
+}
+
+/* ───────── Auto-trader ───────── */
+.modeText {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 78ch;
+}
+.modeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+.armed {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.hint {
+  margin: 10px 0 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.6;
+  max-width: 78ch;
+}
+.last {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.last strong {
+  color: var(--text-primary);
+}
+.skipList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.skipCount {
+  display: inline-block;
+  min-width: 36px;
+  margin-right: 8px;
+  color: var(--text-primary);
+  font-family: var(--font-num);
+  text-align: right;
+}
+.rowActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ───────── Forms ───────── */
+.formBlock {
+  display: grid;
+  gap: 16px;
+}
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px 16px;
+}
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-num);
+  font-size: 12px;
+  resize: vertical;
+}
+.textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.downloadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+/* ───────── Live dialog ───────── */
+.liveBody {
+  display: grid;
+  gap: 14px;
+  min-width: min(520px, 100%);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.liveBody p {
+  margin: 0;
+}
+.readyList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.readyOk,
+.readyNo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.readyOk {
+  color: var(--buy);
+}
+.readyNo {
+  color: var(--text-tertiary);
+}
+.readyOk span,
+.readyNo span {
+  color: var(--text-secondary);
+}
+.liveLimits {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}

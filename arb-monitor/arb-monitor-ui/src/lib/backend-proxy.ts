@@ -1,4 +1,4 @@
-const ALLOWED = new Set(['settings', 'execution', 'trades', 'portfolio', 'analytics', 'instruments', 'market', 'scanner']);
+const ALLOWED = new Set(['settings', 'execution', 'trades', 'portfolio', 'analytics', 'instruments', 'market', 'scanner', 'trader', 'data']);
 
 export function isAllowedPrefix(prefix: string): boolean {
   return ALLOWED.has(prefix);

@@ -13,6 +13,10 @@
  * /api/stream/*, /api/latency/*, /api/analytics/*, /api/instruments*, /api/market/* and /api/scanner/* are piped to the real local backend (REAL_BACKEND, default
  * 127.0.0.1:3999) so market data on screen is live public data.
  *
+ * The auto-trader (/api/trader/*) and data management (/api/data/*) are fake here: modes, trades, summary, table sizes, prune and a
+ * CSV all live in this file, and nothing is ever sent. Live needs the words TRADE LIVE; FIXTURE_TRADER_READY=false makes live answer
+ * 409 trader_not_ready (no exchange connected) so that refusal can be seen.
+ *
  * Triggers (all values are fake):
  *   POST /api/trades/place   size >= 1      -> 422 order_limits_exceeded
  *                            size == 0.123  -> 502 exchange_unconfirmed
@@ -170,6 +174,52 @@ function pipeToReal(req, res) {
   req.pipe(upstream);
 }
 
+// ---- Arbitrage auto-trader and data management (fake; the scanner itself is piped to the real backend) ----
+const traderSettings = {
+  scanner: { feeBps: { binance: 10, okx: 10, kucoin: 10, mexc: 5 }, minVolumeUsd: 250000, maxGrossBps: 300, maxSpreadBps: 50 },
+  trader: { minNetBps: 8, minProfitUsd: 0.05, maxNotionalUsd: 100, maxTradesPerHour: 20, maxDailyLossUsd: 5, cooldownSec: 60, allowedExchanges: ['binance', 'okx', 'kucoin', 'mexc'], allowSymbols: [], blockSymbols: [] },
+  mode: 'off',
+};
+const trader = { mode: 'off', armedSince: null, haltedReason: null, haltedAt: null, fixtureReady: process.env.FIXTURE_TRADER_READY !== 'false' };
+const SYMS = ['GMTUSDT', 'XDPUSDT', 'NESUSDT', 'PYRUSDT', 'ACEUSDT'];
+const EXS = ['binance', 'okx', 'kucoin', 'mexc'];
+const fakeTrades = Array.from({ length: 24 }, (_, i) => {
+  const live = i % 5 === 0;
+  const notional = 40 + ((i * 17) % 60);
+  const net = 9 + ((i * 7) % 22);
+  const status = !live ? 'simulated' : i === 5 ? 'exposed_dust' : i === 10 ? 'none' : i === 15 ? 'error' : 'filled_both';
+  const exp = Math.round(notional * net) / 10000;
+  return {
+    id: `fx-${i}`, mode: live ? 'live' : 'dry_run', at: Date.now() - i * 17 * 60_000, symbol: SYMS[i % SYMS.length],
+    buyExchange: EXS[i % 4], sellExchange: EXS[(i + 1 + (i % 3)) % 4], qty: Math.round(notional * 100) / 100, notionalUsd: notional,
+    expectedNetBps: net, expectedProfitUsd: exp,
+    realizedProfitUsd: status === 'none' || status === 'error' ? null : live ? Math.round((exp - (i % 3 === 0 ? 0.03 : 0)) * 10000) / 10000 : exp,
+    status, latencyMs: live ? 180 + i * 4 : null, buyOrderId: live ? `B${i}` : null, sellOrderId: live ? `S${i}` : null,
+    note: status === 'exposed_dust' ? 'A few cents of the coin were left over.' : status === 'none' ? 'The gap closed before either order filled.' : status === 'error' ? 'KuCoin: the order was refused (insufficient balance).' : null,
+  };
+});
+const traderState = () => ({
+  mode: trader.mode, allowed: true, armedSince: trader.armedSince, haltedReason: trader.haltedReason, haltedAt: trader.haltedAt,
+  settings: { ...traderSettings, mode: trader.mode },
+  counters: { considered: trader.mode === 'off' ? 0 : 412, traded: trader.mode === 'off' ? 0 : 7, skipped: trader.mode === 'off' ? {} : { below_min_net: 301, below_min_profit: 58, cooldown: 24, gap_already_traded: 12, books_unavailable: 10 } },
+  tradesLastHour: trader.mode === 'off' ? 0 : 3,
+  readiness: EXS.map((e, i) => ({ exchange: e, enabled: trader.fixtureReady && i > 0, connected: trader.fixtureReady && i > 0, usdtFree: trader.fixtureReady && i > 0 ? [0, 412.5, 96.2, 150][i] : null })),
+  lastDecision: trader.mode === 'off' ? null : { at: Date.now() - 4000, symbol: 'GMTUSDT', action: 'skip', reason: 'below_min_net' },
+});
+const traderSummary = (hours) => {
+  const rows = ['dry_run', 'live'].map((mode) => {
+    const t = fakeTrades.filter((x) => x.mode === mode && x.at >= Date.now() - hours * 3_600_000);
+    return { mode, trades: t.length, wins: t.filter((x) => (x.realizedProfitUsd ?? 0) > 0).length, profitUsd: t.reduce((a, x) => a + (x.realizedProfitUsd ?? 0), 0), feesAssumedUsd: null, avgLatencyMs: mode === 'live' ? 196 : null };
+  });
+  return { windowHours: hours, rows, bySymbol: [] };
+};
+const dataStats = () => ({
+  tables: [
+    { table: 'arb_shadow', label: 'Gaps the scanner saw', rows: 214, oldestAt: Date.now() - 6 * 86_400_000, newestAt: Date.now() - 60_000, bytes: 98_304 },
+    { table: 'arb_bot_trades', label: 'Auto-trader trades', rows: fakeTrades.length, oldestAt: fakeTrades[fakeTrades.length - 1].at, newestAt: fakeTrades[0].at, bytes: 32_768 },
+  ],
+});
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://fixture');
   const path = url.pathname;
@@ -273,6 +323,48 @@ const server = http.createServer(async (req, res) => {
       updatedAt: new Date().toISOString(),
       fills: [],
     });
+  }
+
+  if (path === '/api/trader/state' && m === 'GET') return send(res, 200, traderState());
+  if (path === '/api/trader/settings' && m === 'PUT') {
+    const b = await readJson(req);
+    if (b.trader?.maxNotionalUsd !== undefined && !(b.trader.maxNotionalUsd > 0)) return fail(res, 400, 'invalid_settings', 'Most per trade must be above 0.');
+    if (b.scanner) traderSettings.scanner = { ...traderSettings.scanner, ...b.scanner, feeBps: { ...traderSettings.scanner.feeBps, ...(b.scanner.feeBps ?? {}) } };
+    if (b.trader) traderSettings.trader = { ...traderSettings.trader, ...b.trader };
+    return send(res, 200, { ...traderSettings, mode: trader.mode });
+  }
+  if (path === '/api/trader/mode' && m === 'POST') {
+    const b = await readJson(req);
+    if (b.mode === 'live' && b.confirm !== 'TRADE LIVE') return send(res, 400, { statusCode: 400, code: 'confirmation_required', message: 'Type TRADE LIVE to switch live trading on.', confirm: 'TRADE LIVE' });
+    if (b.mode === 'live' && !trader.fixtureReady) return fail(res, 409, 'trader_not_ready', 'Live trading needs at least two allowed exchanges that are enabled and connected.');
+    if (!['off', 'dry_run', 'live'].includes(b.mode)) return fail(res, 400, 'invalid_input', 'Unknown mode.');
+    trader.mode = b.mode;
+    trader.armedSince = b.mode === 'off' ? null : Date.now();
+    trader.haltedReason = null;
+    trader.haltedAt = null;
+    return send(res, 200, traderState());
+  }
+  if (path === '/api/trader/halt' && m === 'POST') {
+    trader.mode = 'off';
+    trader.armedSince = null;
+    trader.haltedReason = 'Stopped by you.';
+    trader.haltedAt = Date.now();
+    return send(res, 200, traderState());
+  }
+  if (path === '/api/trader/trades' && m === 'GET') {
+    const mode = url.searchParams.get('mode');
+    const limit = Number(url.searchParams.get('limit') ?? 100);
+    return send(res, 200, fakeTrades.filter((t) => !mode || t.mode === mode).slice(0, limit));
+  }
+  if (path === '/api/trader/summary' && m === 'GET') return send(res, 200, traderSummary(Number(url.searchParams.get('hours') ?? 24)));
+  if (path === '/api/data/stats' && m === 'GET') return send(res, 200, dataStats());
+  if (path === '/api/data/prune' && m === 'POST') {
+    const b = await readJson(req);
+    return send(res, 200, { table: b.table, olderThanDays: b.olderThanDays, deleted: b.table === 'arb_shadow' ? 31 : 0 });
+  }
+  if (path === '/api/data/export' && m === 'GET') {
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="arb-fixture.csv"', 'x-fixture': 'true' });
+    return res.end('time,symbol,profit\n2026-10-11T00:00:00Z,GMTUSDT,0.12\n');
   }
 
   fail(res, 404, 'not_found', `Fixture has no route for ${m} ${path}`);
