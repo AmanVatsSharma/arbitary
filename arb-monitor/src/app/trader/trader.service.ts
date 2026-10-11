@@ -257,6 +257,9 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
         continue;
       }
 
+      // Reading balances and books took time. If Stop was pressed or the mode changed meanwhile, this pass must not trade.
+      if (this.settings.get().mode !== mode) return;
+
       this.lastDecision = { at: now, symbol: opp.symbol, action: 'trade', reason: `${d.expectedNetBps.toFixed(1)} bps after fees, ${d.expectedProfitUsd.toFixed(2)} USDT expected` };
       await this.execute(mode, opp, d, now);
       return; // one trade per pass

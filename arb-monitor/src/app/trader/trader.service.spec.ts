@@ -159,6 +159,33 @@ describe('TraderService: live', () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'trader.trade', outcome: 'ok' }));
   });
 
+  it('sends nothing when the stop button is pressed while a pass is already reading the books', async () => {
+    const { svc, marketData, execution, saved } = make();
+    await svc.setMode('live', null);
+    const original = marketData.depth.getMockImplementation() as (p: { exchange: ExchangeType }) => Promise<unknown>;
+    marketData.depth.mockImplementation(async (p: { exchange: ExchangeType }) => {
+      await svc.halt('Stopped by you.'); // the user clicks Stop while the books are being read
+      return original(p) as never;
+    });
+    await svc.tick();
+    expect(execution.placePair).not.toHaveBeenCalled();
+    expect(saved).toHaveLength(0);
+    expect(svc.state().mode).toBe('off');
+  });
+
+  it('does not send a live order when the mode was switched to dry run while the pass was running', async () => {
+    const { svc, marketData, execution, saved } = make();
+    await svc.setMode('live', null);
+    const original = marketData.depth.getMockImplementation() as (p: { exchange: ExchangeType }) => Promise<unknown>;
+    marketData.depth.mockImplementation(async (p: { exchange: ExchangeType }) => {
+      await svc.setMode('dry_run', null);
+      return original(p) as never;
+    });
+    await svc.tick();
+    expect(execution.placePair).not.toHaveBeenCalled();
+    expect(saved.filter((t) => t.mode === 'live')).toHaveLength(0);
+  });
+
   it('sends nothing when an exchange cannot place orders, and says so', async () => {
     const { svc, state, execution } = make();
     state.ready = false;
