@@ -85,43 +85,42 @@ describe('guidanceFor', () => {
     expect(guidanceFor('mexc').needsPassphrase).toBe(false);
   });
 
-  it('asks the owner to confirm a trade-only key where the exchange cannot be inspected', () => {
-    expect(guidanceFor('mexc').tradeOnlyTick).toBe(true);
-    expect(guidanceFor('binance').tradeOnlyTick).toBe(false);
-    expect(guidanceFor('okx').tradeOnlyTick).toBe(false);
-    expect(guidanceFor('kucoin').tradeOnlyTick).toBe(false);
+  it('never asks for a trade-only confirmation: any key is accepted', () => {
+    for (const e of ['binance', 'okx', 'kucoin', 'mexc'] as const) {
+      expect(guidanceFor(e)).not.toHaveProperty('tradeOnlyTick');
+      expect(guidanceFor(e).advice).not.toMatch(/rejected/i);
+    }
   });
 
-  it('tells the owner what to turn on and what to leave off, per exchange', () => {
+  it('tells the owner what to turn on per exchange, and that withdrawal permission is optional, never required to be off', () => {
     expect(guidanceFor('okx').advice).toMatch(/Trade/);
-    expect(guidanceFor('okx').advice).toMatch(/Withdraw/);
-    expect(guidanceFor('kucoin').advice).toMatch(/Transfer/);
     expect(guidanceFor('kucoin').advice).toMatch(/Spot HF/);
-    expect(guidanceFor('mexc').advice).toMatch(/withdraw/i);
-    expect(guidanceFor('binance').advice).toMatch(/Enable Withdrawals/);
+    expect(guidanceFor('kucoin').advice).toMatch(/Spot/);
+    expect(guidanceFor('mexc').advice).toMatch(/cannot show/i);
+    expect(guidanceFor('binance').advice).toMatch(/Spot & Margin Trading/);
+    for (const e of ['binance', 'okx', 'kucoin', 'mexc'] as const) expect(guidanceFor(e).advice).toMatch(/withdraw|Transfer/i);
   });
 });
 
 describe('connectBody and canSubmitConnection', () => {
-  const f = { apiKey: ' k ', apiSecret: ' s ', passphrase: ' p ', tradeOnlyConfirmed: true };
+  const f = { apiKey: ' k ', apiSecret: ' s ', passphrase: ' p ' };
 
-  it('trims the key and secret, keeps the passphrase exactly, and sends the confirmation only where it applies', () => {
+  it('trims the key and secret and keeps the passphrase exactly; only OKX and KuCoin send one', () => {
     expect(connectBody('okx', f)).toEqual({ apiKey: 'k', apiSecret: 's', passphrase: ' p ' });
+    expect(connectBody('kucoin', f)).toEqual({ apiKey: 'k', apiSecret: 's', passphrase: ' p ' });
     expect(connectBody('binance', f)).toEqual({ apiKey: 'k', apiSecret: 's' });
-    expect(connectBody('mexc', f)).toEqual({ apiKey: 'k', apiSecret: 's', tradeOnlyConfirmed: true });
-    expect(connectBody('mexc', { ...f, tradeOnlyConfirmed: false })).toEqual({ apiKey: 'k', apiSecret: 's' });
+    expect(connectBody('mexc', f)).toEqual({ apiKey: 'k', apiSecret: 's' });
   });
 
-  it('is ready only when every field the exchange needs is filled', () => {
-    expect(canSubmitConnection('binance', { apiKey: 'k', apiSecret: 's', passphrase: '', tradeOnlyConfirmed: false }, null)).toBe(true);
-    expect(canSubmitConnection('binance', { apiKey: '', apiSecret: 's', passphrase: '', tradeOnlyConfirmed: false }, null)).toBe(false);
-    expect(canSubmitConnection('okx', { apiKey: 'k', apiSecret: 's', passphrase: '', tradeOnlyConfirmed: false }, null)).toBe(false);
-    expect(canSubmitConnection('okx', { apiKey: 'k', apiSecret: 's', passphrase: 'p', tradeOnlyConfirmed: false }, null)).toBe(true);
-    expect(canSubmitConnection('mexc', { apiKey: 'k', apiSecret: 's', passphrase: '', tradeOnlyConfirmed: false }, null)).toBe(false);
-    expect(canSubmitConnection('mexc', { apiKey: 'k', apiSecret: 's', passphrase: '', tradeOnlyConfirmed: true }, null)).toBe(true);
+  it('is ready as soon as the key, the secret and (where needed) the passphrase are filled: nothing else is required', () => {
+    expect(canSubmitConnection('binance', { apiKey: 'k', apiSecret: 's', passphrase: '' }, null)).toBe(true);
+    expect(canSubmitConnection('binance', { apiKey: '', apiSecret: 's', passphrase: '' }, null)).toBe(false);
+    expect(canSubmitConnection('okx', { apiKey: 'k', apiSecret: 's', passphrase: '' }, null)).toBe(false);
+    expect(canSubmitConnection('okx', { apiKey: 'k', apiSecret: 's', passphrase: 'p' }, null)).toBe(true);
+    expect(canSubmitConnection('mexc', { apiKey: 'k', apiSecret: 's', passphrase: '' }, null)).toBe(true);
   });
 
   it('is never ready while the server cannot store keys', () => {
-    expect(canSubmitConnection('binance', { apiKey: 'k', apiSecret: 's', passphrase: '', tradeOnlyConfirmed: false }, 'database is down')).toBe(false);
+    expect(canSubmitConnection('binance', { apiKey: 'k', apiSecret: 's', passphrase: '' }, 'database is down')).toBe(false);
   });
 });

@@ -21,9 +21,9 @@
  *   POST /api/trades/place   size >= 1      -> 422 order_limits_exceeded
  *                            size == 0.123  -> 502 exchange_unconfirmed
  *                            size == 0.321  -> 409 exchange_not_connected
- *   PUT  /api/settings/exchange  apiKey "withdraw" -> 422 withdrawals_enabled
+ *   PUT  /api/settings/exchange  apiKey "withdraw" -> accepted, with a warning and withdrawalsEnabled shown (any key is accepted)
  *   GET  /api/settings/exchanges, GET|PUT|DELETE /api/settings/exchanges/:id (binance, okx, kucoin, mexc; OKX and KuCoin need a
- *        passphrase, MEXC needs tradeOnlyConfirmed:true; the other three are simple connected/disconnected toggles)
+ *        passphrase; every key is accepted, MEXC with a warning that its permissions cannot be checked; the other three are simple connected/disconnected toggles)
  *                                apiKey "bad"      -> 422 binance_rejected
  */
 import http from 'node:http';
@@ -94,6 +94,8 @@ const VENUES = {
   mexc: { label: 'MEXC', passphrase: false },
 };
 const others = { okx: false, kucoin: false, mexc: false };
+// A key typed as "withdraw" is accepted and shown as able to withdraw (the dashboard warns, never refuses).
+const canWithdraw = { binance: false, okx: false, kucoin: false, mexc: false };
 
 const status = () => ({
   exchange: 'binance',
@@ -104,7 +106,7 @@ const status = () => ({
   connected: state === 'connected',
   keyHint: state === 'connected' ? 'a1b2' : null,
   verifiedAt: state === 'connected' ? verifiedAt : null,
-  permissions: state === 'connected' ? { spotTrading: true, withdrawalsEnabled: false, ipRestricted: true } : null,
+  permissions: state === 'connected' ? { spotTrading: true, withdrawalsEnabled: canWithdraw.binance, ipRestricted: true } : null,
   ready: { database: true, masterKey: true },
 });
 
@@ -119,7 +121,7 @@ const statusFor = (ex) =>
         keyHint: others[ex] ? 'c3d4' : null,
         verifiedAt: others[ex] ? verifiedAt : null,
         permissions: others[ex]
-          ? { spotTrading: true, withdrawalsEnabled: false, withdrawalsUnknown: ex === 'mexc', ipRestricted: ex !== 'mexc' }
+          ? { spotTrading: true, withdrawalsEnabled: canWithdraw[ex], withdrawalsUnknown: ex === 'mexc' && !canWithdraw[ex], ipRestricted: ex !== 'mexc' }
           : null,
         ordersEnabled: true,
         available: true,
@@ -241,11 +243,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (m === 'PUT') {
       const b = await readJson(req);
-      if (b.apiKey === 'withdraw') return fail(res, 422, 'withdrawals_enabled', 'This API key can withdraw funds. Disable withdrawals on the key in Binance and try again.');
       if (b.apiKey === 'bad') return fail(res, 422, 'binance_rejected', 'Binance rejected the key: invalid API-key, IP, or permissions for action.');
       state = 'connected';
+      canWithdraw.binance = b.apiKey === 'withdraw';
       verifiedAt = new Date().toISOString();
-      return send(res, 200, { ...status(), warning: undefined });
+      return send(res, 200, { ...status(), warning: canWithdraw.binance ? 'This key can withdraw funds from Binance. It was accepted, but nothing here needs that permission: if you do not need it, remove it on the key.' : undefined });
     }
   }
   if (path === '/api/settings/exchanges' && m === 'GET') return send(res, 200, Object.keys(VENUES).map(statusFor));
@@ -262,13 +264,17 @@ const server = http.createServer(async (req, res) => {
       const b = await readJson(req);
       if ('baseUrl' in b) return fail(res, 400, 'base_url_not_allowed', 'The exchange endpoint is fixed to mainnet and cannot be changed.');
       if (VENUES[ex].passphrase && !b.passphrase) return fail(res, 400, 'invalid_input', `${VENUES[ex].label} also needs the API passphrase you chose when you created the key.`);
-      if (b.apiKey === 'withdraw') return fail(res, 422, 'withdrawals_enabled', `This API key can withdraw funds. Remove that permission on the key in ${VENUES[ex].label} and try again.`);
       if (b.apiKey === 'bad') return fail(res, 422, 'key_rejected', `${VENUES[ex].label} rejected the key: invalid API-key, IP, or permissions for action.`);
-      if (ex === 'mexc' && b.tradeOnlyConfirmed !== true) return fail(res, 422, 'confirm_trade_only', 'MEXC does not let us check what this key can do. Create the key as trade-only, restrict it to this server, then tick the confirmation to connect it.');
       if (ex === 'binance') state = 'connected';
       else others[ex] = true;
+      canWithdraw[ex] = b.apiKey === 'withdraw';
       verifiedAt = new Date().toISOString();
-      return send(res, 200, statusFor(ex));
+      const warn = canWithdraw[ex]
+        ? `This key can withdraw funds from ${VENUES[ex].label}. It was accepted, but nothing here needs that permission: if you do not need it, remove it on the key.`
+        : ex === 'mexc'
+          ? 'MEXC does not show whether this key can withdraw funds, so it could not be checked.'
+          : undefined;
+      return send(res, 200, { ...statusFor(ex), ...(warn ? { warning: warn } : {}) });
     }
   }
   if (path === '/api/settings/limits') {

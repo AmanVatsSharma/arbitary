@@ -262,14 +262,14 @@ describe('KucoinVenue.validateKey', () => {
     expect((await venue.validateKey(CREDS)).ipRestricted).toBe(false);
   });
 
-  it('rejects a key that has the Transfer permission (it can move funds out)', async () => {
-    const { venue } = make({ 'GET /api/v1/user/api-key': [info('General,Spot,Transfer')] });
-    await expect(venue.validateKey(CREDS)).rejects.toMatchObject({ code: 'withdrawals_enabled' });
+  it('accepts a key that has the Transfer permission and reports that it can move funds out', async () => {
+    const { venue } = make({ 'GET /api/v1/user/api-key': [info('General,Spot,Transfer')], 'GET /api/v1/hf/accounts/opened': [opened] });
+    expect(await venue.validateKey(CREDS)).toMatchObject({ spotTrading: true, withdrawalsEnabled: true });
   });
 
-  it('rejects a key that cannot trade spot', async () => {
-    const { venue } = make({ 'GET /api/v1/user/api-key': [info('General')] });
-    await expect(venue.validateKey(CREDS)).rejects.toMatchObject({ code: 'cannot_trade' });
+  it('accepts a key that cannot trade spot and reports it', async () => {
+    const { venue } = make({ 'GET /api/v1/user/api-key': [info('General')], 'GET /api/v1/hf/accounts/opened': [opened] });
+    expect(await venue.validateKey(CREDS)).toMatchObject({ spotTrading: false });
   });
 
   it('tells the owner when the Spot HF account is not opened', async () => {

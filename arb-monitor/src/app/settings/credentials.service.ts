@@ -33,7 +33,7 @@ export interface ConnectInput {
   apiKey?: unknown;
   apiSecret?: unknown;
   passphrase?: unknown;
-  /** The owner's confirmation that a key we cannot inspect was created trade-only and IP-restricted. */
+  /** Not needed any more (older pages still send it): a key we cannot inspect is accepted with a warning. */
   tradeOnlyConfirmed?: unknown;
 }
 
@@ -154,14 +154,7 @@ export class CredentialsService implements OnModuleInit {
       throw err;
     }
 
-    if (permissions.withdrawalsUnknown && input?.tradeOnlyConfirmed !== true) {
-      await this.audit.record({ ip, action: 'settings.exchange.connect', outcome: 'rejected', detail: { exchange, code: 'confirm_trade_only' } });
-      throw new UnprocessableEntityException({
-        code: 'confirm_trade_only',
-        message: `${shape.label} does not let us check what this key can do. Create the key as trade-only (no withdrawals), restrict it to this server's IP address, then tick the confirmation to connect it.`,
-      });
-    }
-
+    // What the key may do never stops it being stored: the owner chooses the key. It is warned about below and recorded in the audit log.
     await this.repo.put({
       exchange,
       apiKeyEnc: this.vault.encrypt(credentials.apiKey, exchange),
@@ -181,12 +174,22 @@ export class CredentialsService implements OnModuleInit {
         exchange,
         keyHint: credentials.apiKey.slice(-4),
         ipRestricted: permissions.ipRestricted,
+        spotTrading: permissions.spotTrading,
+        withdrawalsEnabled: permissions.withdrawalsEnabled,
         withdrawalsUnknown: permissions.withdrawalsUnknown === true,
       },
     });
 
     const status = await this.status(exchange);
     const warnings: string[] = [];
+    if (permissions.withdrawalsEnabled) {
+      warnings.push(`This key can withdraw funds from ${shape.label}. It was accepted, but nothing here needs that permission: if you do not need it, remove it on the key.`);
+    } else if (permissions.withdrawalsUnknown) {
+      warnings.push(`${shape.label} does not show whether this key can withdraw funds, so it could not be checked.`);
+    }
+    if (!permissions.spotTrading) {
+      warnings.push(`This key cannot place spot orders on ${shape.label}: orders will be refused by the exchange until spot trading is enabled on the key. Balances and prices still work.`);
+    }
     if (!permissions.ipRestricted) {
       warnings.push(
         exchange === 'binance'

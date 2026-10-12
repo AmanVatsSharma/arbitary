@@ -45,12 +45,28 @@ describe('readinessRows', () => {
     expect(rows.find((r) => r.exchange === 'mexc')?.state).toBe('unavailable');
   });
 
-  it('never calls a key with withdrawals enabled ready: it must be replaced first', () => {
+  it('calls a key that can withdraw ready, with a warning: the owner decides which key to use', () => {
     const rows = readinessRows([
       status('binance', { connected: true, ordersEnabled: true, permissions: { spotTrading: true, withdrawalsEnabled: true, ipRestricted: true } }),
     ]);
-    expect(rows[0].state).toBe('key_unsafe');
-    expect(rows[0].next).toMatch(/Replace/);
+    expect(rows[0].state).toBe('ready');
+    expect(rows[0].warning).toMatch(/can withdraw/);
+  });
+
+  it('keeps both warnings when a key can withdraw and is not IP-restricted', () => {
+    const rows = readinessRows([
+      status('okx', { connected: true, ordersEnabled: true, permissions: { spotTrading: true, withdrawalsEnabled: true, ipRestricted: false } }),
+    ]);
+    expect(rows.find((r) => r.exchange === 'okx')?.warning).toMatch(/can withdraw.*IP|IP.*can withdraw/);
+  });
+
+  it('does not call a key that cannot trade ready, and says what to enable', () => {
+    const rows = readinessRows([
+      status('kucoin', { connected: true, ordersEnabled: true, permissions: { spotTrading: false, withdrawalsEnabled: false, ipRestricted: true } }),
+    ]);
+    const row = rows.find((r) => r.exchange === 'kucoin');
+    expect(row?.state).toBe('key_cannot_trade');
+    expect(row?.next).toMatch(/spot trading/i);
   });
 
   it('flags a connected key that is not IP-restricted as a warning that still allows trading', () => {

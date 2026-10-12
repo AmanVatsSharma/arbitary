@@ -265,18 +265,18 @@ describe('MexcVenue.validateKey', () => {
     expect(await venue.validateKey(creds)).toEqual({ spotTrading: true, withdrawalsEnabled: false, withdrawalsUnknown: true, ipRestricted: false });
   });
 
-  it('rejects a key that cannot trade spot', async () => {
+  it('accepts a key that cannot trade spot and reports it', async () => {
     const { venue } = make({ 'GET /api/v3/account': [{ body: { canTrade: false, permissions: ['SPOT'] } }], 'POST /api/v3/apiKeyInfo': [{ body: {} }] });
-    await expect(venue.validateKey(creds)).rejects.toMatchObject({ code: 'cannot_trade' });
+    expect(await venue.validateKey(creds)).toMatchObject({ spotTrading: false });
   });
 
   it.each([
     ['a withdraw flag set to true', { withdrawEnabled: true }],
     ['a permission list that names withdrawal', { permissions: ['SPOT_DEAL_READ', 'SPOT_WITHDRAW_WRITE'] }],
     ['a nested withdraw flag', { data: { perm: { withdraw: 'true' } } }],
-  ])('rejects a key when apiKeyInfo shows %s', async (_label, info) => {
+  ])('accepts a key and reports that it can withdraw when apiKeyInfo shows %s', async (_label, info) => {
     const { venue } = make({ 'GET /api/v3/account': [{ body: { canTrade: true } }], 'POST /api/v3/apiKeyInfo': [{ body: info }] });
-    await expect(venue.validateKey(creds)).rejects.toMatchObject({ code: 'withdrawals_enabled' });
+    expect(await venue.validateKey(creds)).toMatchObject({ spotTrading: true, withdrawalsEnabled: true, withdrawalsUnknown: false });
   });
 
   it('knows withdrawals are off when apiKeyInfo says so explicitly', async () => {

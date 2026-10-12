@@ -1,7 +1,7 @@
 import { BINANCE_BASE_URL } from '../execution/binance-constants';
 import { buildSignedQuery } from '../execution/binance-signing';
 
-export type KeyErrorCode = 'binance_rejected' | 'cannot_trade' | 'withdrawals_enabled' | 'binance_unreachable';
+export type KeyErrorCode = 'binance_rejected' | 'binance_unreachable';
 
 export class KeyValidationError extends Error {
   constructor(
@@ -42,18 +42,8 @@ export class ExchangeKeyValidator {
       ipRestricted: restrictions.ipRestrict === true,
     };
 
-    if (permissions.withdrawalsEnabled) {
-      throw new KeyValidationError(
-        'withdrawals_enabled',
-        'This API key can withdraw funds. Disable withdrawals on the key in Binance, then connect it again.',
-      );
-    }
-    if (!permissions.spotTrading) {
-      throw new KeyValidationError(
-        'cannot_trade',
-        'This API key cannot trade spot. Enable "Spot & Margin Trading" on the key in Binance.',
-      );
-    }
+    // What the key may do is reported, never enforced here: the owner chooses which key to connect, and the connection
+    // warns about a key that can withdraw or cannot trade (CredentialsService.connect).
     return permissions;
   }
 

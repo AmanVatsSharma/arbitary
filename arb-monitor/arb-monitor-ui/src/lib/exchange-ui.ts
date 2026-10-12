@@ -45,8 +45,6 @@ export function pickerOptions(statuses: ExchangeStatus[] | null): PickerOption[]
 
 export interface Guidance {
   needsPassphrase: boolean;
-  /** Show the "this key is trade-only and IP-restricted" confirmation (exchanges we cannot inspect). */
-  tradeOnlyTick: boolean;
   keyLabel: string;
   secretLabel: string;
   advice: string;
@@ -55,35 +53,31 @@ export interface Guidance {
 const GUIDANCE: Record<ExchangeType, Guidance> = {
   binance: {
     needsPassphrase: false,
-    tradeOnlyTick: false,
     keyLabel: 'API key',
     secretLabel: 'API secret',
     advice:
-      "Create a Binance API key with Enable Spot & Margin Trading only. Leave Enable Withdrawals off: keys that can withdraw are rejected. Restrict the key to this server's IP address.",
+      "Create a Binance API key with Enable Spot & Margin Trading. Any key is accepted, withdrawals included: nothing here withdraws, so leave Enable Withdrawals off unless you need it. Restricting the key to this server's IP address is recommended.",
   },
   okx: {
     needsPassphrase: true,
-    tradeOnlyTick: false,
     keyLabel: 'API key',
     secretLabel: 'Secret key',
     advice:
-      "Create an OKX API key with the Trade permission only and a passphrase of your choice. Leave Withdraw off: keys that can withdraw are rejected. Restrict the key to this server's IP address.",
+      "Create an OKX API key with the Trade permission and a passphrase of your choice. Any key is accepted, Withdraw included: nothing here withdraws, so leave it off unless you need it. Restricting the key to this server's IP address is recommended.",
   },
   kucoin: {
     needsPassphrase: true,
-    tradeOnlyTick: false,
     keyLabel: 'API key',
     secretLabel: 'API secret',
     advice:
-      "Create a KuCoin API key with the Spot permission only and a passphrase of your choice. Leave Transfer off, because it can move funds out: such keys are rejected. Restrict the key to this server's IP address. Orders trade from your Spot HF account, so fund that account.",
+      "Create a KuCoin API key with the Spot permission and a passphrase of your choice. Any key is accepted, Transfer included (it can move funds out): nothing here transfers, so leave it off unless you need it. Restricting the key to this server's IP address is recommended. Orders trade from your Spot HF account, so fund that account.",
   },
   mexc: {
     needsPassphrase: false,
-    tradeOnlyTick: true,
     keyLabel: 'Access key',
     secretLabel: 'Secret key',
     advice:
-      "Create a MEXC API key with spot trading only and no withdrawal permission, and restrict it to this server's IP address. MEXC does not let us check what a key can do, so you confirm it below.",
+      "Create a MEXC API key with spot trading enabled. Any key is accepted. MEXC cannot show us what a key is allowed to do, so we cannot check it for you: withdrawal permission is up to you, and restricting the key to this server's IP address is recommended.",
   },
 };
 
@@ -93,17 +87,15 @@ export interface ConnectionFields {
   apiKey: string;
   apiSecret: string;
   passphrase: string;
-  tradeOnlyConfirmed: boolean;
 }
 
-/** The request body: key and secret trimmed, the passphrase exactly as typed, the confirmation only where it applies. */
+/** The request body: key and secret trimmed, the passphrase exactly as typed, only where the exchange uses one. */
 export function connectBody(exchange: ExchangeType, f: ConnectionFields): Record<string, unknown> {
   const g = GUIDANCE[exchange];
   return {
     apiKey: f.apiKey.trim(),
     apiSecret: f.apiSecret.trim(),
     ...(g.needsPassphrase ? { passphrase: f.passphrase } : {}),
-    ...(g.tradeOnlyTick && f.tradeOnlyConfirmed ? { tradeOnlyConfirmed: true } : {}),
   };
 }
 
@@ -112,6 +104,5 @@ export function canSubmitConnection(exchange: ExchangeType, f: ConnectionFields,
   if (blocked) return false;
   if (f.apiKey.trim() === '' || f.apiSecret.trim() === '') return false;
   if (g.needsPassphrase && f.passphrase === '') return false;
-  if (g.tradeOnlyTick && !f.tradeOnlyConfirmed) return false;
   return true;
 }

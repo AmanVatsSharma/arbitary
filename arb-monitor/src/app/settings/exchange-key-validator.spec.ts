@@ -43,16 +43,16 @@ describe('ExchangeKeyValidator', () => {
     expect((await validator.validate(KEY, SECRET)).ipRestricted).toBe(false);
   });
 
-  it('rejects a key that can withdraw funds', async () => {
+  it('accepts a key that can withdraw funds and reports it, because the owner decides which key to use', async () => {
     const { validator } = validatorWith(resp({ canTrade: true }), resp(restrictions({ enableWithdrawals: true })));
-    expect(await codeOf(validator.validate(KEY, SECRET))).toBe('withdrawals_enabled');
+    expect(await validator.validate(KEY, SECRET)).toEqual({ spotTrading: true, withdrawalsEnabled: true, ipRestricted: true });
   });
 
-  it('rejects a key that cannot trade spot', async () => {
-    expect(await codeOf(validatorWith(resp({ canTrade: false }), resp(restrictions())).validator.validate(KEY, SECRET))).toBe('cannot_trade');
+  it('accepts a key that cannot trade spot and reports it, so the page can warn', async () => {
+    expect((await validatorWith(resp({ canTrade: false }), resp(restrictions())).validator.validate(KEY, SECRET)).spotTrading).toBe(false);
     expect(
-      await codeOf(validatorWith(resp({ canTrade: true }), resp(restrictions({ enableSpotAndMarginTrading: false }))).validator.validate(KEY, SECRET)),
-    ).toBe('cannot_trade');
+      (await validatorWith(resp({ canTrade: true }), resp(restrictions({ enableSpotAndMarginTrading: false }))).validator.validate(KEY, SECRET)).spotTrading,
+    ).toBe(false);
   });
 
   it("maps a Binance 400/401/403 to binance_rejected with Binance's message but never the credentials", async () => {

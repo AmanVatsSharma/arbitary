@@ -22,14 +22,14 @@ function PermissionList({ exchange, permissions }: { exchange: ExchangeType; per
         <span>{permissions.spotTrading ? 'Spot trading enabled' : 'Spot trading is not enabled on this key'}</span>
       </li>
       {permissions.withdrawalsEnabled ? (
-        <li className={`${styles.check} ${styles.checkBad}`}>
-          <CircleX size={16} aria-hidden />
-          <span>Withdrawals are enabled. Replace this key.</span>
+        <li className={`${styles.check} ${styles.checkWarn}`}>
+          <TriangleAlert size={16} aria-hidden />
+          <span>Withdrawals are enabled on this key. Accepted: nothing here withdraws, so remove that permission if you do not need it.</span>
         </li>
       ) : permissions.withdrawalsUnknown ? (
         <li className={`${styles.check} ${styles.checkWarn}`}>
           <TriangleAlert size={16} aria-hidden />
-          <span>{label} cannot show what this key can do. You confirmed it is trade-only.</span>
+          <span>{label} cannot show what this key can do, so withdrawal permission could not be checked.</span>
         </li>
       ) : (
         <li className={`${styles.check} ${styles.checkOk}`}>
@@ -49,7 +49,7 @@ function PermissionList({ exchange, permissions }: { exchange: ExchangeType; per
   );
 }
 
-const EMPTY: ConnectionFields = { apiKey: '', apiSecret: '', passphrase: '', tradeOnlyConfirmed: false };
+const EMPTY: ConnectionFields = { apiKey: '', apiSecret: '', passphrase: '' };
 
 /** One exchange's connection: status, the key's permissions, and the form to connect, replace or remove it. */
 export function ExchangeConnection({ exchange }: { exchange: ExchangeType }) {
@@ -233,19 +233,6 @@ export function ExchangeConnection({ exchange }: { exchange: ExchangeType }) {
                     data-lpignore="true"
                   />
                 </Field>
-              )}
-              {guide.tradeOnlyTick && (
-                <label className={styles.tick}>
-                  <input
-                    type="checkbox"
-                    checked={fields.tradeOnlyConfirmed}
-                    onChange={(e) => set({ tradeOnlyConfirmed: e.target.checked })}
-                    disabled={!!blocked || submitting}
-                  />
-                  <span>
-                    I created this key for trading only, with no withdrawal permission, and restricted it to this server&apos;s IP address.
-                  </span>
-                </label>
               )}
               <div className={styles.actions}>
                 <Button type="submit" variant="primary" loading={submitting} disabled={!canSubmit}>

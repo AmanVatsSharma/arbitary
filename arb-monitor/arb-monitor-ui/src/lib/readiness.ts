@@ -6,7 +6,7 @@ import { EXCHANGE_ORDER, exchangeLabel } from './exchange-meta';
  * Where each exchange stands on the way to a first order: a key connected in Settings AND orders switched on by the
  * server owner. Pure, so the wording is specced; the Settings card only renders it.
  */
-export type ReadinessState = 'unknown' | 'unavailable' | 'needs_both' | 'needs_key' | 'orders_off' | 'key_unsafe' | 'ready';
+export type ReadinessState = 'unknown' | 'unavailable' | 'needs_both' | 'needs_key' | 'orders_off' | 'key_cannot_trade' | 'ready';
 
 export interface ReadinessRow {
   exchange: ExchangeType;
@@ -28,8 +28,8 @@ export function readinessRows(statuses: ExchangeStatus[] | null): ReadinessRow[]
     const base = { exchange, label, keyConnected: s?.connected ?? false, ordersOn: s?.ordersEnabled ?? false, warning: null as string | null };
     if (!s) return { ...base, state: 'unknown' as const, headline: 'Checking', next: '' };
     if (!s.available) return { ...base, state: 'unavailable' as const, headline: 'Not available in this version', next: '' };
-    if (s.connected && s.permissions?.withdrawalsEnabled) {
-      return { ...base, state: 'key_unsafe' as const, headline: 'The key can withdraw funds', next: `Replace the ${label} key with one that cannot withdraw.` };
+    if (s.connected && s.permissions && !s.permissions.spotTrading) {
+      return { ...base, state: 'key_cannot_trade' as const, headline: 'The key cannot place orders', next: `Enable spot trading on the ${label} key, or connect a different key.` };
     }
     if (!s.connected && !s.ordersEnabled) {
       return { ...base, state: 'needs_both' as const, headline: 'Not connected, orders switched off', next: `Connect a ${label} API key below, then ask the server owner to switch orders on for ${label}.` };
@@ -45,8 +45,12 @@ export function readinessRows(statuses: ExchangeStatus[] | null): ReadinessRow[]
         next: `The server owner switches orders on for ${label} (ENABLED_VENUES on the server). Until then ${label} is read-only: charts, prices and balances work.`,
       };
     }
-    const warning = s.permissions && !s.permissions.ipRestricted ? `The ${label} key is not restricted to this server's IP address. Restrict it to the address above.` : null;
-    return { ...base, state: 'ready' as const, headline: 'Ready to trade', next: '', warning };
+    // What the key may do is the owner's choice: it is a warning, never a block.
+    const warnings: string[] = [];
+    if (s.permissions?.withdrawalsEnabled) warnings.push(`The ${label} key can withdraw funds. Nothing here needs that permission: remove it on the key if you do not need it.`);
+    else if (s.permissions?.withdrawalsUnknown) warnings.push(`${label} does not show whether the key can withdraw funds.`);
+    if (s.permissions && !s.permissions.ipRestricted) warnings.push(`The ${label} key is not restricted to this server's IP address. Restrict it to the address above.`);
+    return { ...base, state: 'ready' as const, headline: 'Ready to trade', next: '', warning: warnings.length ? warnings.join(' ') : null };
   });
 }
 

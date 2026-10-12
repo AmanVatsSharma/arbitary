@@ -7,7 +7,7 @@ export type OutcomeClass = 'definitive' | 'unconfirmed';
 export interface KeyPermissions {
   spotTrading: boolean;
   withdrawalsEnabled: boolean;
-  /** True when the exchange gives us no way to see withdrawal permission: the owner must confirm the key is trade-only. */
+  /** True when the exchange gives us no way to see withdrawal permission: the connection warns that it cannot be checked. */
   withdrawalsUnknown?: boolean;
   ipRestricted: boolean;
   /** Things the owner should know about this connection (for example an account type that is not opened). */
@@ -69,9 +69,13 @@ export function classifyVenueError(err: unknown): OutcomeClass {
   return classifyHttpError(String((err as Error)?.message ?? err));
 }
 
-export type KeyCheckCode = 'key_rejected' | 'cannot_trade' | 'withdrawals_enabled' | 'exchange_unreachable';
+export type KeyCheckCode = 'key_rejected' | 'exchange_unreachable';
 
-/** A key was refused by a read-only check before it was stored. The message never contains the key or secret. */
+/**
+ * A key could not be checked at all before it was stored: the exchange rejected it (wrong key, secret, passphrase or
+ * address) or could not be reached. What a working key is allowed to do is never a refusal, only a warning. The message
+ * never contains the key or secret.
+ */
 export class KeyCheckError extends Error {
   constructor(
     readonly code: KeyCheckCode,

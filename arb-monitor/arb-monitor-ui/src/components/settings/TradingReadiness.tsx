@@ -15,7 +15,7 @@ const TONE: Record<ReadinessState, Tone> = {
   needs_both: 'neutral',
   needs_key: 'warn',
   orders_off: 'warn',
-  key_unsafe: 'sell',
+  key_cannot_trade: 'sell',
   ready: 'buy',
 };
 

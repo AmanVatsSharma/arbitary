@@ -307,11 +307,7 @@ export class MexcVenue implements ExchangeVenue {
     }
     const permissions = Array.isArray(account.permissions) ? account.permissions : null;
     const canTrade = account.canTrade !== false && (permissions === null || permissions.includes('SPOT'));
-    if (!canTrade) {
-      throw new KeyCheckError('cannot_trade', 'This API key cannot trade spot on MEXC. Enable spot trading on the key, then connect it again.');
-    }
-
-    // Best effort: the shape of this answer is not verified, so only an unambiguous signal rejects the key.
+    // Best effort: the shape of this answer is not verified, so only an unambiguous signal is reported as "can withdraw".
     let info: unknown = null;
     try {
       info = await this.signedWith(c, 'POST', '/api/v3/apiKeyInfo', {});
@@ -319,10 +315,7 @@ export class MexcVenue implements ExchangeVenue {
       info = null;
     }
     const w = scanWithdrawal(info);
-    if (w.on) {
-      throw new KeyCheckError('withdrawals_enabled', 'This API key can withdraw funds. Remove the withdrawal permission on the key in MEXC, then connect it again.');
-    }
-    return { spotTrading: true, withdrawalsEnabled: false, withdrawalsUnknown: !w.off, ipRestricted: false };
+    return { spotTrading: canTrade, withdrawalsEnabled: w.on, withdrawalsUnknown: !w.on && !w.off, ipRestricted: false };
   }
 
   // ------------------------------------------------------------- internals

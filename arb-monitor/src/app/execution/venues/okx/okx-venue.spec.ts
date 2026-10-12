@@ -269,14 +269,14 @@ describe('OkxVenue.validateKey', () => {
     expect((await venue.validateKey(CREDS)).ipRestricted).toBe(false);
   });
 
-  it('rejects a key that can withdraw', async () => {
+  it('accepts a key that can withdraw and reports it', async () => {
     const { venue } = make({ 'GET /api/v5/account/config': [cfg('read_only,withdraw,trade')] });
-    await expect(venue.validateKey(CREDS)).rejects.toMatchObject({ code: 'withdrawals_enabled' });
+    expect(await venue.validateKey(CREDS)).toMatchObject({ spotTrading: true, withdrawalsEnabled: true });
   });
 
-  it('rejects a key that cannot trade', async () => {
+  it('accepts a key that cannot trade and reports it', async () => {
     const { venue } = make({ 'GET /api/v5/account/config': [cfg('read_only')] });
-    await expect(venue.validateKey(CREDS)).rejects.toMatchObject({ code: 'cannot_trade' });
+    expect(await venue.validateKey(CREDS)).toMatchObject({ spotTrading: false, withdrawalsEnabled: false });
   });
 
   it('reports a rejected key with the exchange message, never the key, secret or passphrase', async () => {

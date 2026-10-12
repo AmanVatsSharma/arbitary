@@ -285,12 +285,7 @@ export class KucoinVenue implements ExchangeVenue {
       throw this.keyCheckError(err);
     }
     const permissions = String(info?.permission ?? '').split(',').map((p) => p.trim()).filter(Boolean);
-    if (!permissions.includes('Spot')) {
-      throw new KeyCheckError('cannot_trade', 'This API key cannot trade spot on KuCoin. Enable "Spot" on the key, then connect it again.');
-    }
-    if (permissions.includes('Transfer')) {
-      throw new KeyCheckError('withdrawals_enabled', 'This API key has the Transfer permission, which can move funds out of the account. Remove it on the key in KuCoin, then connect it again.');
-    }
+    // Reported, not enforced: the connection warns about a key that cannot trade or can move funds out.
     const notes: string[] = [];
     try {
       const opened = await this.signedWith(c, 'GET', '/api/v1/hf/accounts/opened', null, null);
@@ -301,8 +296,8 @@ export class KucoinVenue implements ExchangeVenue {
       /* best effort */
     }
     return {
-      spotTrading: true,
-      withdrawalsEnabled: false,
+      spotTrading: permissions.includes('Spot'),
+      withdrawalsEnabled: permissions.includes('Transfer'),
       withdrawalsUnknown: false,
       ipRestricted: String(info?.ipWhitelist ?? '').trim() !== '',
       ...(notes.length ? { notes } : {}),

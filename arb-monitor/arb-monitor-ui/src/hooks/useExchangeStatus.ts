@@ -15,7 +15,7 @@ export interface ExchangeStatus {
   permissions: {
     spotTrading: boolean;
     withdrawalsEnabled: boolean;
-    /** The exchange gives us no way to see withdrawal permission; the owner confirmed the key is trade-only. */
+    /** The exchange gives us no way to see withdrawal permission, so it could not be checked. */
     withdrawalsUnknown?: boolean;
     ipRestricted: boolean;
   } | null;

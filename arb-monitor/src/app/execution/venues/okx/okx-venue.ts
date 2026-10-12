@@ -313,15 +313,10 @@ export class OkxVenue implements ExchangeVenue {
       throw this.keyCheckError(err);
     }
     const perm = String(config?.perm ?? '').split(',').map((p) => p.trim()).filter(Boolean);
-    if (!perm.includes('trade')) {
-      throw new KeyCheckError('cannot_trade', 'This API key cannot trade on OKX. Enable the "Trade" permission on the key, then connect it again.');
-    }
-    if (perm.includes('withdraw')) {
-      throw new KeyCheckError('withdrawals_enabled', 'This API key can withdraw funds. Remove the "Withdraw" permission on the key in OKX, then connect it again.');
-    }
+    // Reported, not enforced: the connection warns about a key that cannot trade or can withdraw.
     return {
-      spotTrading: true,
-      withdrawalsEnabled: false,
+      spotTrading: perm.includes('trade'),
+      withdrawalsEnabled: perm.includes('withdraw'),
       withdrawalsUnknown: false,
       ipRestricted: String(config?.ip ?? '').trim() !== '',
     };

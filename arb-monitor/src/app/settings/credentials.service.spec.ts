@@ -112,13 +112,24 @@ describe('CredentialsService.connect (binance)', () => {
     expect(validator.validate).not.toHaveBeenCalled();
   });
 
-  it('returns 422 and stores nothing when the key can withdraw', async () => {
-    const validate = jest.fn().mockRejectedValue(new KeyValidationError('withdrawals_enabled', 'can withdraw'));
+  it('stores a key that can withdraw funds and warns about it: the owner decides which key to use', async () => {
+    const validate = jest.fn(async () => ({ spotTrading: true, withdrawalsEnabled: true, ipRestricted: true }));
     const { svc, repo, binance, audit } = setup({ validate });
-    await expect(svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null)).rejects.toBeInstanceOf(UnprocessableEntityException);
-    expect(repo.put).not.toHaveBeenCalled();
-    expect(binance.configureCredentials).not.toHaveBeenCalled();
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'rejected' }));
+    const status = await svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null);
+    expect(status.connected).toBe(true);
+    expect(repo.put).toHaveBeenCalledTimes(1);
+    expect(binance.configureCredentials).toHaveBeenCalled();
+    expect(status.warning).toMatch(/can withdraw/i);
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'ok', detail: expect.objectContaining({ withdrawalsEnabled: true }) }));
+  });
+
+  it('stores a key that cannot trade spot and warns that orders will be refused by the exchange', async () => {
+    const validate = jest.fn(async () => ({ spotTrading: false, withdrawalsEnabled: false, ipRestricted: true }));
+    const { svc, repo } = setup({ validate });
+    const status = await svc.connect('binance', { apiKey: KEY, apiSecret: SECRET }, null);
+    expect(status.connected).toBe(true);
+    expect(repo.put).toHaveBeenCalledTimes(1);
+    expect(status.warning).toMatch(/cannot place spot orders/i);
   });
 
   it('returns 502 when Binance is unreachable', async () => {
@@ -128,16 +139,9 @@ describe('CredentialsService.connect (binance)', () => {
 });
 
 describe('CredentialsService.connect (other exchanges)', () => {
-  it('stores a MEXC key bound to MEXC, validates through the venue, and needs the trade-only confirmation', async () => {
-    const { svc, mexc, rows, vault: v, audit } = setup();
-    await expect(svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET }, null)).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'confirm_trade_only' }),
-    });
-    expect(rows.size).toBe(0);
-    expect(mexc.configureCredentials).not.toHaveBeenCalled();
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'rejected' }));
-
-    const status = await svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, '203.0.113.9');
+  it('stores a MEXC key bound to MEXC and validates through the venue; it needs no confirmation, the page is only told its permissions cannot be seen', async () => {
+    const { svc, mexc, rows, vault: v } = setup();
+    const status = await svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET }, '203.0.113.9');
     expect(status).toMatchObject({ exchange: 'mexc', connected: true, ordersEnabled: false });
     expect(mexc.configureCredentials).toHaveBeenCalledWith({ apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, passphrase: undefined });
     const stored = rows.get('mexc')!;
@@ -145,6 +149,7 @@ describe('CredentialsService.connect (other exchanges)', () => {
     expect(() => v!.decrypt(stored.apiKeyEnc, 'binance')).toThrow();
     expect(stored.permissions).toMatchObject({ withdrawalsUnknown: true });
     expect(status.warning).toMatch(/IP/);
+    expect(status.warning).toMatch(/does not show whether this key can withdraw/);
   });
 
   it('passes the passphrase to the venue and stores it encrypted for that exchange', async () => {
@@ -163,15 +168,16 @@ describe('CredentialsService.connect (other exchanges)', () => {
     expect((kucoin as any).validateKey).not.toHaveBeenCalled();
   });
 
-  it('does not need the confirmation when the exchange showed the key cannot withdraw', async () => {
+  it('does not mention unreadable permissions when the exchange showed the key cannot withdraw', async () => {
     const { svc } = setup({ mexcValidate: jest.fn(async () => ({ ...UNKNOWN_PERMS, withdrawalsUnknown: false })) });
     const status = await svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET }, null);
     expect(status.connected).toBe(true);
+    expect(status.warning ?? '').not.toMatch(/does not show whether/);
   });
 
   it('maps venue key-check failures to 422 and 502 and stores nothing', async () => {
-    const rejected = setup({ mexcValidate: jest.fn().mockRejectedValue(new KeyCheckError('withdrawals_enabled', 'can withdraw')) });
-    await expect(rejected.svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, null)).rejects.toBeInstanceOf(UnprocessableEntityException);
+    const rejected = setup({ mexcValidate: jest.fn().mockRejectedValue(new KeyCheckError('key_rejected', 'MEXC rejected the key')) });
+    await expect(rejected.svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET }, null)).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(rejected.repo.put).not.toHaveBeenCalled();
     const down = setup({ mexcValidate: jest.fn().mockRejectedValue(new KeyCheckError('exchange_unreachable', 'down')) });
     await expect(down.svc.connect('mexc', { apiKey: MEXC_KEY, apiSecret: MEXC_SECRET, tradeOnlyConfirmed: true }, null)).rejects.toBeInstanceOf(BadGatewayException);
