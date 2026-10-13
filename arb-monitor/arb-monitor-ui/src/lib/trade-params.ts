@@ -1,7 +1,7 @@
 import type { ExchangeType } from '@arb-monitor/shared-types';
 import { isUsdtSymbol } from './instruments';
 
-const EXCHANGES: readonly string[] = ['binance', 'okx', 'kucoin', 'mexc'];
+const EXCHANGES: readonly string[] = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 
 /**
  * The exchange and symbol a /trade link asks for, each null when missing or not valid so the page can fall back

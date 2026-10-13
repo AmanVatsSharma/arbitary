@@ -1,4 +1,4 @@
-import { clampField, defaultFollowParams, FOLLOW_LIMITS, sameParams } from './follow-form';
+import { clampField, DEFAULT_FEE_BPS, defaultFollowParams, FOLLOW_LIMITS, sameParams } from './follow-form';
 
 describe('clampField', () => {
   it('accepts a number inside the range', () => {
@@ -23,6 +23,7 @@ describe('defaultFollowParams', () => {
     expect(p.follower).toBe('mexc');
     expect(p.feeBpsPerSide).toBe(5);
     expect(defaultFollowParams('binance', 'okx').feeBpsPerSide).toBe(10);
+    expect(DEFAULT_FEE_BPS.bitget).toBe(10);
   });
   it('never returns the same venue on both sides', () => {
     const p = defaultFollowParams('okx', 'okx');

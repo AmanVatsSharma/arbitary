@@ -50,6 +50,7 @@ describe('parseDepthQuery', () => {
 describe('parseTradesQuery', () => {
   it('defaults to 50 trades and bounds the count', () => {
     expect(parseTradesQuery({ symbol: 'ETHUSDT', exchange: 'mexc' })).toEqual({ ok: true, value: { exchange: 'mexc', symbol: 'ETHUSDT', limit: 50 } });
+    expect(parseTradesQuery({ symbol: 'ETHUSDT', exchange: 'bitget' })).toEqual({ ok: true, value: { exchange: 'bitget', symbol: 'ETHUSDT', limit: 50 } });
     expect(parseTradesQuery({ symbol: 'ETHUSDT', limit: '100' }).ok).toBe(true);
     expect(parseTradesQuery({ symbol: 'ETHUSDT', limit: '101' }).ok).toBe(false);
     expect(parseTradesQuery({ symbol: 'bad' }).ok).toBe(false);

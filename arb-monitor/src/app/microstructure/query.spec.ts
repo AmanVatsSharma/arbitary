@@ -43,6 +43,11 @@ describe('parseFollowQuery', () => {
     expect(m).toMatchObject({ ok: true, value: { feeBpsPerSide: 5 } });
   });
 
+  it('keeps Lead-Lag to the four venues it records live: Bitget is refused as a leader or follower', () => {
+    expect(parseFollowQuery({ leader: 'bitget', follower: 'okx' }, fee).ok).toBe(false);
+    expect(parseFollowQuery({ leader: 'binance', follower: 'bitget' }, fee).ok).toBe(false);
+  });
+
   it('accepts explicit parameters', () => {
     const r = parseFollowQuery(
       { leader: 'okx', follower: 'binance', thresholdBps: '2.5', triggerWindowMs: '300', latencyMs: '120', holdMs: '2000', feeBpsPerSide: '0', windowSec: '600' },

@@ -11,7 +11,7 @@ export const FOLLOW_LIMITS = {
 } as const;
 
 /** The venue's standard taker fee per side in basis points (matches the backend defaults). */
-export const DEFAULT_FEE_BPS: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5 };
+export const DEFAULT_FEE_BPS: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 };
 
 /** A number from a text field, pulled into range; null when it is not a usable number. */
 export function clampField(raw: string, limit: { min: number; max: number }): number | null {

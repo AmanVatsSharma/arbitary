@@ -12,6 +12,11 @@ describe('parseSearchQuery', () => {
     });
   });
 
+  it('accepts Bitget (an exchange that is traded and scanned but has no live feed in the Lead-Lag analysis)', () => {
+    expect(parseSearchQuery({ exchange: 'bitget' })).toEqual({ ok: true, value: { exchange: 'bitget', q: '', limit: 50 } });
+    expect(parseSymbolParams('bitget', 'ETHUSDT')).toEqual({ ok: true, value: { exchange: 'bitget', symbol: 'ETHUSDT' } });
+  });
+
   it.each([
     [{ exchange: 'bybit' }, 'exchange'],
     [{ limit: '0' }, 'limit'],

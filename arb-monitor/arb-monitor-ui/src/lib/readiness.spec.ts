@@ -16,8 +16,8 @@ const status = (exchange: ExchangeStatus['exchange'], over: Partial<ExchangeStat
 });
 
 describe('readinessRows', () => {
-  it('always lists the four exchanges in the fixed order, even before the statuses have loaded', () => {
-    expect(readinessRows(null).map((r) => r.exchange)).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
+  it('always lists the five exchanges in the fixed order, even before the statuses have loaded', () => {
+    expect(readinessRows(null).map((r) => r.exchange)).toEqual(['binance', 'okx', 'kucoin', 'mexc', 'bitget']);
     expect(readinessRows(null).every((r) => r.state === 'unknown')).toBe(true);
   });
 
@@ -84,10 +84,10 @@ describe('readinessSummary', () => {
       status('binance', { connected: true, ordersEnabled: true }),
       status('okx', { connected: true, ordersEnabled: false }),
     ]);
-    expect(readinessSummary(rows)).toEqual({ ready: 1, total: 4, text: '1 of 4 exchanges can take an order' });
+    expect(readinessSummary(rows)).toEqual({ ready: 1, total: 5, text: '1 of 5 exchanges can take an order' });
   });
 
-  it('is calm about zero, and singular for one total never happens (always four)', () => {
-    expect(readinessSummary(readinessRows([])).text).toBe('0 of 4 exchanges can take an order');
+  it('is calm about zero, and singular for one total never happens (always five)', () => {
+    expect(readinessSummary(readinessRows([])).text).toBe('0 of 5 exchanges can take an order');
   });
 });

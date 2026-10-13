@@ -40,6 +40,9 @@
   --ex-okx: #d95926;
   --ex-kucoin: #199e70;
   --ex-mexc: #c98500;
+  /* Bitget: violet, the dark-mode violet of the validated categorical palette. Magenta (the next slot) reads as the sell red
+     and green as the buy green, so those two slots are skipped. The five venue colours pass the dataviz validator (dark). */
+  --ex-bitget: #9085e9;
 
   /* Chart indicator lines: neutral categorical colours that avoid the buy/sell and warning meanings. */
   --chart-1: #5b9dff;

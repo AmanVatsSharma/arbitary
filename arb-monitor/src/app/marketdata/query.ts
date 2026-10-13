@@ -1,7 +1,7 @@
 import type { ChartInterval, ExchangeType } from '@arb-monitor/shared-types';
 import { INTERVAL_MS } from './endpoints';
 import type { Parsed } from '../microstructure/query';
-import { VENUES } from '../microstructure/tick';
+import { ALL_VENUES } from '../execution/venues/enabled-venues';
 
 type Query = Record<string, unknown>;
 
@@ -15,9 +15,9 @@ function exchange(q: Query): Parsed<ExchangeType> {
   const raw = q.exchange;
   if (raw === undefined || raw === '') return { ok: true, value: 'binance' };
   const v = typeof raw === 'string' ? raw.toLowerCase() : '';
-  return (VENUES as readonly string[]).includes(v)
+  return (ALL_VENUES as readonly string[]).includes(v)
     ? { ok: true, value: v as ExchangeType }
-    : { ok: false, message: `exchange must be one of ${VENUES.join(', ')}` };
+    : { ok: false, message: `exchange must be one of ${ALL_VENUES.join(', ')}` };
 }
 
 function symbol(q: Query): Parsed<string> {

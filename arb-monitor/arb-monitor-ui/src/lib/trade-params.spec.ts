@@ -3,6 +3,7 @@ import { buildTradeHref, parseTradeParams } from './trade-params';
 describe('parseTradeParams', () => {
   it('reads a valid exchange and symbol, normalising case', () => {
     expect(parseTradeParams('exchange=okx&symbol=ethusdt')).toEqual({ exchange: 'okx', symbol: 'ETHUSDT' });
+    expect(parseTradeParams('exchange=bitget&symbol=ethusdt')).toEqual({ exchange: 'bitget', symbol: 'ETHUSDT' });
     expect(parseTradeParams('?exchange=MEXC&symbol=SOLUSDT')).toEqual({ exchange: 'mexc', symbol: 'SOLUSDT' });
   });
 

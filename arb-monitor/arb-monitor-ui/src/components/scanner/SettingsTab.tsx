@@ -64,7 +64,7 @@ export function SettingsTab({ settings, onSaved }: { settings: ScannerSettings; 
           ))}
         </div>
         <div className={styles.formActions}>
-          <Button variant="ghost" onClick={() => setForm((f) => ({ ...f, feeBps: { binance: '10', okx: '10', kucoin: '10', mexc: '5' } }))}>
+          <Button variant="ghost" onClick={() => setForm((f) => ({ ...f, feeBps: Object.fromEntries(ALL_EXCHANGES.map((e) => [e, String(STANDARD_FEES[e])])) as ScannerForm['feeBps'] }))}>
             Use standard fees
           </Button>
         </div>

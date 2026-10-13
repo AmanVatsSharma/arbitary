@@ -72,6 +72,13 @@ const GUIDANCE: Record<ExchangeType, Guidance> = {
     advice:
       "Create a KuCoin API key with the Spot permission and a passphrase of your choice. Any key is accepted, Transfer included (it can move funds out): nothing here transfers, so leave it off unless you need it. Restricting the key to this server's IP address is recommended. Orders trade from your Spot HF account, so fund that account.",
   },
+  bitget: {
+    needsPassphrase: true,
+    keyLabel: 'API key',
+    secretLabel: 'Secret key',
+    advice:
+      "Create a Bitget API key on a classic spot account (the Unified Trading Account's keys use a different API that this app does not speak yet) with the Spot trading permission and a passphrase of your choice. Any key is accepted, withdrawal permission included: nothing here withdraws, so leave it off unless you need it. Bitget cannot show us what a key is allowed to do, so we cannot check it for you. Restricting the key to this server's IP address is recommended.",
+  },
   mexc: {
     needsPassphrase: false,
     keyLabel: 'Access key',

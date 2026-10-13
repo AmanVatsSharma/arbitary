@@ -20,6 +20,7 @@ const all = (over: Partial<Record<ExchangeStatus['exchange'], Partial<ExchangeSt
   status('okx', { needsPassphrase: true, available: true, ...over.okx }),
   status('kucoin', { needsPassphrase: true, ...over.kucoin }),
   status('mexc', over.mexc),
+  status('bitget', { needsPassphrase: true, ...over.bitget }),
 ];
 
 describe('tradable and the reason an exchange is not', () => {
@@ -63,10 +64,11 @@ describe('pickExchange', () => {
 });
 
 describe('pickerOptions', () => {
-  it('lists all four in a fixed order and disables the ones that cannot trade, with the reason', () => {
+  it('lists all five in a fixed order and disables the ones that cannot trade, with the reason', () => {
     const opts = pickerOptions(all({ binance: { connected: true }, okx: { connected: true } }));
-    expect(opts.map((o) => o.value)).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
-    expect(opts.map((o) => o.disabled)).toEqual([false, true, true, true]);
+    expect(opts.map((o) => o.value)).toEqual(['binance', 'okx', 'kucoin', 'mexc', 'bitget']);
+    expect(opts.map((o) => o.disabled)).toEqual([false, true, true, true, true]);
+    expect(opts[4].label).toBe('Bitget');
     expect(opts[1].reason).toBe('Orders are switched off on this server');
     expect(opts[2].reason).toBe('Not connected');
     expect(opts[0].label).toBe('Binance');
@@ -78,15 +80,16 @@ describe('pickerOptions', () => {
 });
 
 describe('guidanceFor', () => {
-  it('asks for a passphrase on OKX and KuCoin only', () => {
+  it('asks for a passphrase on OKX, KuCoin and Bitget only', () => {
     expect(guidanceFor('okx').needsPassphrase).toBe(true);
     expect(guidanceFor('kucoin').needsPassphrase).toBe(true);
+    expect(guidanceFor('bitget').needsPassphrase).toBe(true);
     expect(guidanceFor('binance').needsPassphrase).toBe(false);
     expect(guidanceFor('mexc').needsPassphrase).toBe(false);
   });
 
   it('never asks for a trade-only confirmation: any key is accepted', () => {
-    for (const e of ['binance', 'okx', 'kucoin', 'mexc'] as const) {
+    for (const e of ['binance', 'okx', 'kucoin', 'mexc', 'bitget'] as const) {
       expect(guidanceFor(e)).not.toHaveProperty('tradeOnlyTick');
       expect(guidanceFor(e).advice).not.toMatch(/rejected/i);
     }
@@ -98,7 +101,10 @@ describe('guidanceFor', () => {
     expect(guidanceFor('kucoin').advice).toMatch(/Spot/);
     expect(guidanceFor('mexc').advice).toMatch(/cannot show/i);
     expect(guidanceFor('binance').advice).toMatch(/Spot & Margin Trading/);
-    for (const e of ['binance', 'okx', 'kucoin', 'mexc'] as const) expect(guidanceFor(e).advice).toMatch(/withdraw|Transfer/i);
+    for (const e of ['binance', 'okx', 'kucoin', 'mexc', 'bitget'] as const) expect(guidanceFor(e).advice).toMatch(/withdraw|Transfer/i);
+    expect(guidanceFor('bitget').advice).toMatch(/Spot/);
+    expect(guidanceFor('bitget').advice).toMatch(/classic/i);
+    expect(guidanceFor('bitget').advice).toMatch(/passphrase/i);
   });
 });
 
@@ -108,6 +114,7 @@ describe('connectBody and canSubmitConnection', () => {
   it('trims the key and secret and keeps the passphrase exactly; only OKX and KuCoin send one', () => {
     expect(connectBody('okx', f)).toEqual({ apiKey: 'k', apiSecret: 's', passphrase: ' p ' });
     expect(connectBody('kucoin', f)).toEqual({ apiKey: 'k', apiSecret: 's', passphrase: ' p ' });
+    expect(connectBody('bitget', f)).toEqual({ apiKey: 'k', apiSecret: 's', passphrase: ' p ' });
     expect(connectBody('binance', f)).toEqual({ apiKey: 'k', apiSecret: 's' });
     expect(connectBody('mexc', f)).toEqual({ apiKey: 'k', apiSecret: 's' });
   });

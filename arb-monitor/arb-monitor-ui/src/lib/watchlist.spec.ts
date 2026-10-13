@@ -38,6 +38,7 @@ describe('isFavourite', () => {
 describe('parseStored', () => {
   it('reads a saved list', () => {
     expect(parseStored('["okx:ETHUSDT","binance:BTCUSDT"]')).toEqual(['okx:ETHUSDT', 'binance:BTCUSDT']);
+    expect(parseStored('["bitget:DOGEUSDT"]')).toEqual(['bitget:DOGEUSDT']);
   });
 
   it('tolerates anything the browser might hold: nothing, broken JSON, the wrong shape', () => {

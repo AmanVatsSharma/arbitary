@@ -7,7 +7,7 @@
 export const MAX_FAVOURITES = 50;
 export const FAVOURITES_STORAGE_KEY = 'arb.favourites.v1';
 
-const KEY = /^(binance|okx|kucoin|mexc):[A-Z0-9]{2,15}USDT$/;
+const KEY = /^(binance|okx|kucoin|mexc|bitget):[A-Z0-9]{2,15}USDT$/;
 
 export const favouriteKey = (exchange: string, symbol: string): string => `${exchange}:${symbol}`;
 

@@ -92,10 +92,11 @@ const VENUES = {
   okx: { label: 'OKX', passphrase: true },
   kucoin: { label: 'KuCoin', passphrase: true },
   mexc: { label: 'MEXC', passphrase: false },
+  bitget: { label: 'Bitget', passphrase: true },
 };
-const others = { okx: false, kucoin: false, mexc: false };
+const others = { okx: false, kucoin: false, mexc: false, bitget: false };
 // A key typed as "withdraw" is accepted and shown as able to withdraw (the dashboard warns, never refuses).
-const canWithdraw = { binance: false, okx: false, kucoin: false, mexc: false };
+const canWithdraw = { binance: false, okx: false, kucoin: false, mexc: false, bitget: false };
 
 const status = () => ({
   exchange: 'binance',
@@ -121,7 +122,7 @@ const statusFor = (ex) =>
         keyHint: others[ex] ? 'c3d4' : null,
         verifiedAt: others[ex] ? verifiedAt : null,
         permissions: others[ex]
-          ? { spotTrading: true, withdrawalsEnabled: canWithdraw[ex], withdrawalsUnknown: ex === 'mexc' && !canWithdraw[ex], ipRestricted: ex !== 'mexc' }
+          ? { spotTrading: true, withdrawalsEnabled: canWithdraw[ex], withdrawalsUnknown: (ex === 'mexc' || ex === 'bitget') && !canWithdraw[ex], ipRestricted: ex !== 'mexc' }
           : null,
         ordersEnabled: true,
         available: true,
@@ -184,7 +185,7 @@ const traderSettings = {
 };
 const trader = { mode: 'off', armedSince: null, haltedReason: null, haltedAt: null, fixtureReady: process.env.FIXTURE_TRADER_READY !== 'false' };
 const SYMS = ['GMTUSDT', 'XDPUSDT', 'NESUSDT', 'PYRUSDT', 'ACEUSDT'];
-const EXS = ['binance', 'okx', 'kucoin', 'mexc'];
+const EXS = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 const fakeTrades = Array.from({ length: 24 }, (_, i) => {
   const live = i % 5 === 0;
   const notional = 40 + ((i * 17) % 60);
@@ -205,7 +206,7 @@ const traderState = () => ({
   settings: { ...traderSettings, mode: trader.mode },
   counters: { considered: trader.mode === 'off' ? 0 : 412, traded: trader.mode === 'off' ? 0 : 7, skipped: trader.mode === 'off' ? {} : { below_min_net: 301, below_min_profit: 58, cooldown: 24, gap_already_traded: 12, books_unavailable: 10 } },
   tradesLastHour: trader.mode === 'off' ? 0 : 3,
-  readiness: EXS.map((e, i) => ({ exchange: e, enabled: trader.fixtureReady && i > 0, connected: trader.fixtureReady && i > 0, usdtFree: trader.fixtureReady && i > 0 ? [0, 412.5, 96.2, 150][i] : null })),
+  readiness: EXS.map((e, i) => ({ exchange: e, enabled: trader.fixtureReady && i > 0, connected: trader.fixtureReady && i > 0, usdtFree: trader.fixtureReady && i > 0 ? [0, 412.5, 96.2, 150, 80][i] : null })),
   lastDecision: trader.mode === 'off' ? null : { at: Date.now() - 4000, symbol: 'GMTUSDT', action: 'skip', reason: 'below_min_net' },
 });
 const traderSummary = (hours) => {
@@ -251,7 +252,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (path === '/api/settings/exchanges' && m === 'GET') return send(res, 200, Object.keys(VENUES).map(statusFor));
-  const em = path.match(/^\/api\/settings\/exchanges\/(binance|okx|kucoin|mexc)$/);
+  const em = path.match(/^\/api\/settings\/exchanges\/(binance|okx|kucoin|mexc|bitget)$/);
   if (em) {
     const ex = em[1];
     if (m === 'GET') return send(res, 200, statusFor(ex));
@@ -271,8 +272,8 @@ const server = http.createServer(async (req, res) => {
       verifiedAt = new Date().toISOString();
       const warn = canWithdraw[ex]
         ? `This key can withdraw funds from ${VENUES[ex].label}. It was accepted, but nothing here needs that permission: if you do not need it, remove it on the key.`
-        : ex === 'mexc'
-          ? 'MEXC does not show whether this key can withdraw funds, so it could not be checked.'
+        : ex === 'mexc' || ex === 'bitget'
+          ? `${VENUES[ex].label} does not show whether this key can withdraw funds, so it could not be checked.`
           : undefined;
       return send(res, 200, { ...statusFor(ex), ...(warn ? { warning: warn } : {}) });
     }

@@ -1,9 +1,9 @@
 import type { ExchangeType, ScannerSettings, TraderSettings } from '@arb-monitor/shared-types';
 
 /** Standard taker fees, in basis points: what a regular account pays on a market order. */
-export const STANDARD_FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5 };
+export const STANDARD_FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 };
 
-export const ALL_EXCHANGES: ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc'];
+export const ALL_EXCHANGES: ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 
 /** Symbols typed in a box: split on commas, spaces, semicolons and new lines; upper-cased, no blanks, no repeats. */
 export const parseSymbolList = (text: string): string[] => [...new Set(text.split(/[\s,;]+/).map((s) => s.trim().toUpperCase()).filter(Boolean))];
@@ -60,7 +60,13 @@ export function traderFromForm(f: TraderForm): FormResult<TraderSettings> {
 }
 
 export const scannerToForm = (s: ScannerSettings): ScannerForm => ({
-  feeBps: { binance: String(s.feeBps.binance), okx: String(s.feeBps.okx), kucoin: String(s.feeBps.kucoin), mexc: String(s.feeBps.mexc) },
+  feeBps: {
+    binance: String(s.feeBps.binance),
+    okx: String(s.feeBps.okx),
+    kucoin: String(s.feeBps.kucoin),
+    mexc: String(s.feeBps.mexc),
+    bitget: String(s.feeBps.bitget ?? STANDARD_FEES.bitget),
+  },
   minVolumeUsd: String(s.minVolumeUsd),
   maxGrossBps: String(s.maxGrossBps),
   maxSpreadBps: String(s.maxSpreadBps),

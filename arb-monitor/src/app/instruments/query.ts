@@ -1,6 +1,6 @@
 import type { ExchangeType } from '@arb-monitor/shared-types';
 import type { Parsed } from '../microstructure/query';
-import { VENUES } from '../microstructure/tick';
+import { ALL_VENUES } from '../execution/venues/enabled-venues';
 
 const MAX_Q = 20;
 const MAX_LIMIT = 200;
@@ -10,9 +10,9 @@ const SYMBOL = /^[A-Z0-9]{2,15}USDT$/;
 function exchange(raw: unknown, name: string): Parsed<ExchangeType> {
   if (raw === undefined || raw === '') return { ok: true, value: 'binance' };
   const v = typeof raw === 'string' ? raw.toLowerCase() : '';
-  return (VENUES as readonly string[]).includes(v)
+  return (ALL_VENUES as readonly string[]).includes(v)
     ? { ok: true, value: v as ExchangeType }
-    : { ok: false, message: `${name} must be one of ${VENUES.join(', ')}` };
+    : { ok: false, message: `${name} must be one of ${ALL_VENUES.join(', ')}` };
 }
 
 /** `GET /api/instruments?exchange=&q=&limit=`. Every parameter is validated; nothing untrusted reaches the service. */

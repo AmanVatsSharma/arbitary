@@ -3,9 +3,9 @@ import { parseSymbolList, scannerFromForm, scannerToForm, STANDARD_FEES, traderF
 
 const trader: TraderSettings = {
   minNetBps: 8, minProfitUsd: 0.05, maxNotionalUsd: 100, maxTradesPerHour: 20, maxDailyLossUsd: 5, cooldownSec: 60,
-  allowedExchanges: ['binance', 'okx', 'kucoin', 'mexc'], allowSymbols: ['GMTUSDT'], blockSymbols: ['PYRUSDT', 'XDPUSDT'],
+  allowedExchanges: ['binance', 'okx', 'kucoin', 'mexc', 'bitget'], allowSymbols: ['GMTUSDT'], blockSymbols: ['PYRUSDT', 'XDPUSDT'],
 };
-const scanner: ScannerSettings = { feeBps: { binance: 10, okx: 10, kucoin: 10, mexc: 5 }, minVolumeUsd: 250_000, maxGrossBps: 300, maxSpreadBps: 50 };
+const scanner: ScannerSettings = { feeBps: { binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 }, minVolumeUsd: 250_000, maxGrossBps: 300, maxSpreadBps: 50 };
 
 describe('parseSymbolList', () => {
   it('splits on commas, spaces and new lines, upper-cases and removes repeats and blanks', () => {
@@ -19,7 +19,7 @@ describe('trader form', () => {
   it('shows the numbers as text and the symbol lists one per line', () => {
     const f = traderToForm(trader);
     expect(f).toMatchObject({ minNetBps: '8', minProfitUsd: '0.05', maxNotionalUsd: '100', maxTradesPerHour: '20', maxDailyLossUsd: '5', cooldownSec: '60', blockSymbols: 'PYRUSDT\nXDPUSDT', allowSymbols: 'GMTUSDT' });
-    expect(f.allowedExchanges).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
+    expect(f.allowedExchanges).toEqual(['binance', 'okx', 'kucoin', 'mexc', 'bitget']);
   });
 
   it('turns an edited form back into the update the server takes', () => {
@@ -48,7 +48,7 @@ describe('trader form', () => {
 
 describe('scanner form', () => {
   it('shows the fees per exchange and the thresholds as text', () => {
-    expect(scannerToForm(scanner)).toEqual({ feeBps: { binance: '10', okx: '10', kucoin: '10', mexc: '5' }, minVolumeUsd: '250000', maxGrossBps: '300', maxSpreadBps: '50' });
+    expect(scannerToForm(scanner)).toEqual({ feeBps: { binance: '10', okx: '10', kucoin: '10', mexc: '5', bitget: '10' }, minVolumeUsd: '250000', maxGrossBps: '300', maxSpreadBps: '50' });
   });
 
   it('turns it back into the update, and a fee that is not a number is an error naming the exchange', () => {
@@ -60,6 +60,6 @@ describe('scanner form', () => {
   });
 
   it('knows what standard fees are, to put them back in one click', () => {
-    expect(STANDARD_FEES).toEqual({ binance: 10, okx: 10, kucoin: 10, mexc: 5 });
+    expect(STANDARD_FEES).toEqual({ binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 });
   });
 });
