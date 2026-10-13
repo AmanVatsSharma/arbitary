@@ -3,7 +3,7 @@ import type { HistoryDay, HistoryOrder, HistoryOrdersPage, HistoryPair, HistoryR
 import { DatabaseService } from '../database/database.service';
 import { VenueRegistry } from '../execution/venues/venue-registry';
 import type { OrdersQuery } from './query';
-import { dayOf, daysBetween, pairsOf, startOfDay, summarizeDays, toHistoryOrder, type LedgerFillRow, type LedgerOrderRow } from './summary';
+import { dayOf, daysBetween, pairsOf, startOfDay, summarizeDays, toHistoryOrder, type LedgerOrderRow } from './summary';
 
 export const HISTORY_CLOCK = 'HISTORY_CLOCK';
 

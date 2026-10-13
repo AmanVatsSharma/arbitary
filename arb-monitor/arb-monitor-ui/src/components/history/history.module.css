@@ -1,0 +1,266 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.pad {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+
+/* ───────── Day navigator ───────── */
+.dayBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.dayTitle {
+  min-width: 17ch;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.dayInput {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-num);
+  font-size: 12px;
+}
+.dayInput:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.spacer {
+  flex: 1 1 auto;
+}
+.csv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-weight: 500;
+  text-decoration: none;
+}
+.csv:hover {
+  border-color: var(--text-tertiary);
+}
+
+/* ───────── Tabs ───────── */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tab,
+.tabOn {
+  padding: 9px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--text-primary);
+}
+.tabOn {
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ───────── Filters ───────── */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.count {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.pagerButtons {
+  display: inline-flex;
+  gap: 8px;
+}
+
+/* ───────── Tables ───────── */
+.clickRow {
+  cursor: pointer;
+}
+.clickRow:hover td {
+  background: var(--bg-raised);
+}
+.linkBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.linkBtn:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.muted {
+  color: var(--text-tertiary);
+}
+.asSeen {
+  margin-left: 6px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.exchange {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.marker {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+.note {
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.foot {
+  margin: 0;
+  padding: 12px 16px 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ───────── Order dialog ───────── */
+.detail {
+  display: grid;
+  gap: 14px;
+  min-width: min(560px, 100%);
+}
+.rows {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+.rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 12px;
+}
+.rows > div + div {
+  border-top: 1px solid var(--border-subtle);
+}
+.rows dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.rows dd {
+  margin: 0;
+  font-size: 13px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.detailBlock h3 {
+  margin: 0 0 6px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.detailText {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.reason {
+  padding: 10px 12px;
+  border: 1px solid rgba(240, 97, 109, 0.4);
+  border-radius: var(--radius-control);
+  background: var(--sell-dim);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  font-size: 12px;
+}
+.links a {
+  color: var(--accent);
+}
+
+/* ───────── Notes ───────── */
+.notes {
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.notes h2 {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.notes ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

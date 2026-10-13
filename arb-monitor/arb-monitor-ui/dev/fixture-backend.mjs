@@ -13,6 +13,9 @@
  * /api/stream/*, /api/latency/*, /api/analytics/*, /api/instruments*, /api/market/* and /api/scanner/* are piped to the real local backend (REAL_BACKEND, default
  * 127.0.0.1:3999) so market data on screen is live public data.
  *
+ * Order history (/api/history/*) is fake too: a few days of orders (every state, three sources, a stale open order, a failed one with its reason,
+ * a fee paid in a token, a complete pair and one with coin left over) and 120 on a fifth day to page through.
+ *
  * The auto-trader (/api/trader/*) and data management (/api/data/*) are fake here: modes, trades, summary, table sizes, prune and a
  * CSV all live in this file, and nothing is ever sent. Live needs the words TRADE LIVE; FIXTURE_TRADER_READY=false makes live answer
  * 409 trader_not_ready (no exchange connected) so that refusal can be seen.
@@ -136,6 +139,121 @@ const audit = () => [
   { id: 2, at: iso(310), ip: '198.51.100.x', action: 'settings.exchange.connect', outcome: 'rejected', detail: { code: 'withdrawals_enabled' } },
   { id: 1, at: iso(2880), ip: '203.0.113.x', action: 'settings.exchange.disconnect', outcome: 'ok', detail: {} },
 ];
+
+// ───────── Order history (fake): a few days of orders, pairs and fills so every state of the History page can be seen ─────────
+const HOUR = 3_600_000;
+const DAY_MS = 86_400_000;
+const utcMidnight = (daysAgo) => Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z') - daysAgo * DAY_MS;
+const OPEN_STATES = ['pending', 'submitted', 'open', 'partially_filled'];
+
+function buildHistory() {
+  const rows = [];
+  let n = 0;
+  const add = (daysAgo, hour, o) => {
+    n += 1;
+    const at = Math.min(utcMidnight(daysAgo) + hour * HOUR + n * 61_000, Date.now() - 5_000);
+    const filledSize = o.filledSize ?? (o.status === 'filled' ? o.size : 0);
+    const avg = filledSize > 0 ? o.avg : null;
+    const feeAsset = o.feeAsset ?? 'USDT';
+    const fills =
+      filledSize > 0
+        ? [
+            {
+              id: `f${n}`, orderId: `ord_${n}`, at: at + 400, price: o.avg, size: filledSize,
+              fee: feeAsset === 'USDT' ? +(o.avg * filledSize * 0.001).toFixed(6) : o.fee ?? 0.004, feeAsset,
+              feeUsd: o.feeUsd === undefined ? +(o.avg * filledSize * 0.001).toFixed(6) : o.feeUsd,
+            },
+          ]
+        : [];
+    rows.push({
+      id: `ord_${n}`, at, updatedAt: at + 900, exchange: o.exchange, symbol: o.symbol ?? 'BTCUSDT', side: o.side, type: o.type ?? 'market', size: o.size, price: o.price ?? null,
+      status: o.status, filledSize, avgFillPrice: avg, notionalUsd: +(o.size * (o.avg ?? o.price ?? 0)).toFixed(4), filledUsd: avg ? +(avg * filledSize).toFixed(4) : null,
+      feeUsd: fills.length ? fills.reduce((s, f) => (s === null || f.feeUsd === null ? null : s + f.feeUsd), 0) : null,
+      reason: o.reason ?? null, source: o.source ?? 'manual', pairId: o.pairId ?? null,
+      exchangeOrderId: o.exchangeOrderId === undefined ? `X${100000 + n}` : o.exchangeOrderId,
+      fills, stale: [...OPEN_STATES, 'unknown'].includes(o.status),
+    });
+  };
+  // today
+  add(0, 0.5, { exchange: 'mexc', side: 'buy', size: 0.00006, avg: 83570.84, status: 'filled' });
+  add(0, 0.6, { exchange: 'mexc', side: 'sell', size: 0.00006, avg: 83568.1, status: 'filled' });
+  add(0, 1.2, { exchange: 'okx', side: 'buy', size: 0.0001, type: 'limit', price: 83000, status: 'failed', reason: 'OKX refused the order (HTTP 401, code 50123): the API key has no permission to trade.', avg: null });
+  add(0, 1.4, { exchange: 'mexc', side: 'buy', size: 0.0001, type: 'limit', price: 82000, status: 'submitted', avg: null, exchangeOrderId: 'C02__738630461420425218023' });
+  add(0, 2.0, { exchange: 'bitget', symbol: 'ETHUSDT', side: 'buy', size: 0.004, avg: 3920.5, status: 'filled' });
+  add(0, 2.5, { exchange: 'kucoin', symbol: 'ETHUSDT', side: 'sell', size: 0.004, avg: 3922.9, status: 'filled' });
+  add(0, 3.0, { exchange: 'mexc', symbol: 'SOLUSDT', side: 'buy', size: 0.05, avg: 192.4, status: 'filled', feeAsset: 'MX', feeUsd: null });
+  add(0, 3.3, { exchange: 'okx', symbol: 'SOLUSDT', side: 'sell', size: 0.05, type: 'limit', price: 192.6, status: 'unknown', avg: null, exchangeOrderId: null, reason: 'The exchange did not confirm: the request timed out. The order may exist.' });
+  // yesterday
+  add(1, 8.0, { exchange: 'bitget', symbol: 'XRPUSDT', side: 'buy', size: 4, avg: 2.41, status: 'filled', source: 'pair', pairId: 'pair_1' });
+  add(1, 8.0, { exchange: 'mexc', symbol: 'XRPUSDT', side: 'sell', size: 4, avg: 2.418, status: 'filled', source: 'pair', pairId: 'pair_1' });
+  add(1, 9.0, { exchange: 'okx', symbol: 'DOGEUSDT', side: 'buy', size: 40, avg: 0.2, status: 'filled', source: 'trader', pairId: 'pair_2' });
+  add(1, 9.0, { exchange: 'kucoin', symbol: 'DOGEUSDT', side: 'sell', size: 40, avg: 0.2004, filledSize: 20, status: 'partially_filled', source: 'trader', pairId: 'pair_2' });
+  add(1, 11.0, { exchange: 'mexc', side: 'buy', size: 0.0001, type: 'limit', price: 81000, status: 'cancelled', avg: null });
+  add(1, 15.0, { exchange: 'mexc', side: 'sell', size: 0.00008, avg: 84100.2, status: 'filled' });
+  // three days ago
+  add(3, 10.0, { exchange: 'bitget', side: 'buy', size: 0.00007, avg: 82800.0, status: 'filled' });
+  // five days ago: enough rows to page through
+  for (let i = 0; i < 120; i++) {
+    add(5, 6 + (i % 12), { exchange: ['mexc', 'okx', 'bitget', 'kucoin'][i % 4], symbol: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'][i % 3], side: i % 2 ? 'buy' : 'sell', size: 0.01, avg: 100 + i, status: i % 7 === 0 ? 'cancelled' : 'filled' });
+  }
+  return rows.sort((a, b) => b.at - a.at);
+}
+const historyRows = buildHistory();
+const dayOfMs = (ms) => new Date(ms).toISOString().slice(0, 10);
+const todayUtc = () => dayOfMs(Date.now());
+const inGroup = (o, status) =>
+  status === 'all' || (status === 'open' ? OPEN_STATES.includes(o.status) : status === 'unconfirmed' ? o.status === 'unknown' : o.status === status);
+
+function historyPairs(day) {
+  const groups = new Map();
+  for (const o of historyRows) if (o.pairId && dayOfMs(o.at) === day) groups.set(o.pairId, [...(groups.get(o.pairId) ?? []), o]);
+  return [...groups.entries()].map(([id, legs]) => {
+    const buy = legs.find((l) => l.side === 'buy');
+    const sell = legs.find((l) => l.side === 'sell');
+    const buyUsd = buy?.filledUsd ?? 0;
+    const sellUsd = sell?.filledUsd ?? 0;
+    const feesUsd = legs.reduce((s, l) => s + (l.feeUsd ?? 0), 0);
+    const exposedQty = (buy?.filledSize ?? 0) - (sell?.filledSize ?? 0);
+    const complete = legs.length === 2 && Math.abs(exposedQty) < 1e-9 && legs.every((l) => l.status === 'filled');
+    return {
+      id, at: Math.min(...legs.map((l) => l.at)), symbol: legs[0].symbol, buyExchange: buy?.exchange ?? null, sellExchange: sell?.exchange ?? null,
+      buyQty: buy?.filledSize ?? 0, sellQty: sell?.filledSize ?? 0, buyUsd, sellUsd, grossUsd: +(sellUsd - buyUsd).toFixed(4), feesUsd: +feesUsd.toFixed(4),
+      netUsd: +(sellUsd - buyUsd - feesUsd).toFixed(4), exposedQty: complete ? 0 : exposedQty, status: complete ? 'complete' : Math.abs(exposedQty) > 0 ? 'exposed' : 'failed',
+      source: legs[0].source, orderIds: legs.map((l) => l.id),
+    };
+  });
+}
+
+function historyDays(days) {
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const day = dayOfMs(utcMidnight(i));
+    const orders = historyRows.filter((o) => dayOfMs(o.at) === day);
+    const pairs = historyPairs(day);
+    const count = (s) => orders.filter((o) => inGroup(o, s) && s !== 'all').length;
+    out.push({
+      day, orders: orders.length, filled: count('filled'), open: count('open'), cancelled: count('cancelled'), failed: count('failed'), unconfirmed: count('unconfirmed'),
+      buyUsd: +orders.filter((o) => o.side === 'buy').reduce((s, o) => s + (o.filledUsd ?? 0), 0).toFixed(4),
+      sellUsd: +orders.filter((o) => o.side === 'sell').reduce((s, o) => s + (o.filledUsd ?? 0), 0).toFixed(4),
+      feesUsd: +orders.reduce((s, o) => s + (o.feeUsd ?? 0), 0).toFixed(4), feesComplete: !orders.some((o) => o.fills.some((f) => f.feeUsd === null)),
+      pairs: pairs.length, pairsNetUsd: +pairs.filter((p) => p.status === 'complete').reduce((s, p) => s + p.netUsd, 0).toFixed(4),
+    });
+  }
+  return out;
+}
+
+function historyOrders(q) {
+  const day = q.get('day') ?? todayUtc();
+  const sym = (q.get('symbol') ?? '').toUpperCase();
+  const list = historyRows.filter(
+    (o) =>
+      dayOfMs(o.at) === day && inGroup(o, q.get('status') ?? 'all') && (!q.get('exchange') || o.exchange === q.get('exchange')) && (!q.get('side') || o.side === q.get('side')) &&
+      (!q.get('source') || o.source === q.get('source')) && (!sym || (o.symbol ?? '').includes(sym)),
+  );
+  const limit = Math.min(500, Number(q.get('limit') ?? 100));
+  const offset = Number(q.get('offset') ?? 0);
+  return { page: { from: day, to: day, total: list.length, items: list.slice(offset, offset + limit) }, all: list };
+}
 
 const startOfUtcDay = () => new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z').toISOString();
 
@@ -372,6 +490,16 @@ const server = http.createServer(async (req, res) => {
   if (path === '/api/data/export' && m === 'GET') {
     res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="arb-fixture.csv"', 'x-fixture': 'true' });
     return res.end('time,symbol,profit\n2026-10-11T00:00:00Z,GMTUSDT,0.12\n');
+  }
+
+  if (path === '/api/history/days' && m === 'GET') return send(res, 200, historyDays(Math.max(1, Math.min(92, Number(url.searchParams.get('days') ?? 30)))));
+  if (path === '/api/history/orders' && m === 'GET') return send(res, 200, historyOrders(url.searchParams).page);
+  if (path === '/api/history/pairs' && m === 'GET') return send(res, 200, historyPairs(url.searchParams.get('day') ?? todayUtc()));
+  if (path === '/api/history/refresh' && m === 'POST') return send(res, 200, { checked: 2, updated: 1, skipped: 1 });
+  if (path === '/api/history/export' && m === 'GET') {
+    const { all } = historyOrders(url.searchParams);
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="arb-orders-fixture.csv"', 'x-fixture': 'true' });
+    return res.end('time_utc,exchange,symbol,side,status\n' + all.map((o) => [new Date(o.at).toISOString(), o.exchange, o.symbol, o.side, o.status].join(',')).join('\n') + '\n');
   }
 
   fail(res, 404, 'not_found', `Fixture has no route for ${m} ${path}`);

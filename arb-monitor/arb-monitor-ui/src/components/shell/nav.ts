@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, CandlestickChart, LayoutDashboard, Radar, Settings, Wallet, Zap } from '../ui/icons';
+import { Activity, ArrowLeftRight, CandlestickChart, History, LayoutDashboard, Radar, Settings, Wallet, Zap } from '../ui/icons';
 
 /** The single source for navigation: the sidebar renders it, tests and screenshots enumerate it. */
 export const NAV = [
@@ -7,6 +7,7 @@ export const NAV = [
   { href: '/lead-lag', label: 'Lead-Lag', icon: Radar },
   { href: '/scanner', label: 'Arbitrage', icon: Zap },
   { href: '/trade', label: 'Trade', icon: ArrowLeftRight },
+  { href: '/history', label: 'History', icon: History },
   { href: '/account', label: 'Account', icon: Wallet },
   { href: '/system', label: 'System', icon: Activity },
   { href: '/settings', label: 'Settings', icon: Settings },
