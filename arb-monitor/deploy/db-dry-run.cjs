@@ -36,6 +36,15 @@ async function snapshot(client) {
 (async () => {
   assert.ok(process.env.DATABASE_URL, 'DATABASE_URL missing');
   const before = await (async () => { const c = new Client({ connectionString: process.env.DATABASE_URL }); await c.connect(); const s = await snapshot(c); await c.end(); return s; })();
+  // Real orders may exist by now (the first real ones were placed on 2026-10-13): count them, and assert only on what this run adds.
+  const baseline = await (async () => {
+    const c = new Client({ connectionString: process.env.DATABASE_URL });
+    await c.connect();
+    const r = (await c.query('select (select count(*)::int from arb_orders) o, (select count(*)::int from arb_fills) f, (select count(*)::int from arb_pnl_reports) p')).rows[0];
+    await c.end();
+    return r;
+  })();
+  console.log('BEFORE  real rows: orders', baseline.o, '| fills', baseline.f, '| pnl reports', baseline.p);
   console.log('BEFORE  tables:', before.tables.join(','), '| arb_orders.notional_usd:', before.ordersHasNotional, '| arb_credentials.api_passphrase_enc:', before.credentialsHasPassphrase);
 
   const client = new Client({ connectionString: process.env.DATABASE_URL });
@@ -63,6 +72,8 @@ async function snapshot(client) {
     assert.ok(after.credentialsHasPassphrase, 'arb_credentials.api_passphrase_enc missing');
     ok('all eight tables exist (arb_shadow and arb_bot_trades are new), arb_orders.notional_usd and arb_credentials.api_passphrase_enc added');
 
+    const spentBase = await db.dailyNotionalSince(new Date(Date.now() - 3600_000));
+    const countsBase = await db.orderStatusCounts();
     await db.saveOrder({ id: 'dry-1', exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002, status: 'submitted', requestedSize: 0.002, filledSize: 0, notionalUsd: 120 });
     await db.saveOrder({ id: 'dry-1', exchange: 'binance', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.002, status: 'filled', requestedSize: 0.002, filledSize: 0.002, avgFillPrice: 60000, notionalUsd: 120 });
     ok('saveOrder: insert then upsert');
@@ -71,18 +82,18 @@ async function snapshot(client) {
     await db.savePnlReport({ tradeId: 'dry-1', pnl: 1, pnlPct: 0.1, profitable: true, fee: 0.1, netPnl: 0.9 });
     ok('savePnlReport');
 
-    const fills = await db.loadFills(10);
+    const fills = (await db.loadFills(5000)).filter((x) => JSON.stringify(x).includes('dry-f1'));
     assert.equal(fills.length, 1);
-    ok('loadFills', `(${fills.length} row)`);
-    assert.equal((await db.loadPnlReports(10)).length, 1);
+    ok('loadFills', `(${fills.length} row of this run)`);
+    assert.equal((await db.loadPnlReports(5000)).filter((x) => JSON.stringify(x).includes('dry-1')).length, 1);
     ok('loadPnlReports');
     const spent = await db.dailyNotionalSince(new Date(Date.now() - 3600_000));
-    assert.equal(spent, 120);
-    ok('dailyNotionalSince counts the order', `(= ${spent})`);
+    assert.ok(Math.abs(spent - spentBase - 120) < 1e-9, 'the order adds 120 to the daily total');
+    ok('dailyNotionalSince counts the order', `(+${spent - spentBase})`);
     const counts = await db.orderStatusCounts();
-    assert.equal(counts.placed, 1);
-    assert.equal(counts.filled, 1);
-    ok('orderStatusCounts', JSON.stringify({ placed: counts.placed, filled: counts.filled }));
+    assert.equal(counts.placed - countsBase.placed, 1);
+    assert.equal(counts.filled - countsBase.filled, 1);
+    ok('orderStatusCounts', JSON.stringify({ placed: counts.placed - countsBase.placed, filled: counts.filled - countsBase.filled }));
 
     const creds = new CredentialsRepository(db);
     const verifiedAt = new Date();
@@ -124,17 +135,18 @@ async function snapshot(client) {
     await db.saveOrder({ id: 'dry-2', exchange: 'okx', symbol: 'BTCUSDT', side: 'buy', type: 'market', size: 0.001, status: 'filled', requestedSize: 0.001, filledSize: 0.001, avgFillPrice: 60000, notionalUsd: 60 });
     await db.saveOrder({ id: 'dry-3', exchange: 'mexc', symbol: 'BTCUSDT', side: 'sell', type: 'market', size: 0.001, status: 'unknown', requestedSize: 0.001, filledSize: 0, notionalUsd: 60 });
     const spent2 = await db.dailyNotionalSince(new Date(Date.now() - 3600_000));
-    assert.equal(spent2, 240, 'daily total counts every exchange (120 + 60 + 60, unknown included)');
-    ok('orders on okx and mexc counted in the daily total', `(= ${spent2})`);
+    assert.ok(Math.abs(spent2 - spentBase - 240) < 1e-9, 'daily total counts every exchange (120 + 60 + 60, unknown included)');
+    ok('orders on okx and mexc counted in the daily total', `(+${spent2 - spentBase})`);
 
     // Any-symbol trading: the markets with an unfinished order (the open-orders list reads them), per exchange.
+    const openBefore = { binance: await db.openOrderSymbols('binance'), kucoin: await db.openOrderSymbols('kucoin') };
     await db.saveOrder({ id: 'dry-4', exchange: 'binance', symbol: 'ETHUSDT', side: 'buy', type: 'limit', size: 0.5, price: 2000, status: 'open', requestedSize: 0.5, filledSize: 0, notionalUsd: 1000 });
     await db.saveOrder({ id: 'dry-5', exchange: 'binance', symbol: 'SOLUSDT', side: 'sell', type: 'limit', size: 2, price: 150, status: 'partially_filled', requestedSize: 2, filledSize: 1, notionalUsd: 300 });
     await db.saveOrder({ id: 'dry-6', exchange: 'binance', symbol: 'XRPUSDT', side: 'buy', type: 'limit', size: 10, price: 0.5, status: 'cancelled', requestedSize: 10, filledSize: 0, notionalUsd: 5 });
     const openBinance = (await db.openOrderSymbols('binance')).sort();
-    assert.deepEqual(openBinance, ['ETHUSDT', 'SOLUSDT'], 'only markets with an unfinished order (not filled, not cancelled)');
-    assert.deepEqual(await db.openOrderSymbols('mexc'), ['BTCUSDT'], 'an unconfirmed (unknown) order counts as unfinished');
-    assert.deepEqual(await db.openOrderSymbols('kucoin'), [], 'an exchange with no orders');
+    assert.deepEqual(openBinance, [...new Set([...openBefore.binance, 'ETHUSDT', 'SOLUSDT'])].sort(), 'only markets with an unfinished order (not filled, not cancelled)');
+    assert.ok((await db.openOrderSymbols('mexc')).includes('BTCUSDT'), 'an unconfirmed (unknown) order counts as unfinished');
+    assert.deepEqual(await db.openOrderSymbols('kucoin'), openBefore.kucoin, 'an exchange this run placed nothing on is unchanged');
     ok('openOrderSymbols: unfinished markets per exchange, finished ones left out', JSON.stringify(openBinance));
 
     const limits = new LimitsService(db);
@@ -269,6 +281,15 @@ async function snapshot(client) {
   await c2.end();
   console.log('AFTER   tables:', final.tables.join(','), '| arb_orders.notional_usd:', final.ordersHasNotional, '| arb_credentials.api_passphrase_enc:', final.credentialsHasPassphrase, '| arb_orders rows:', rows);
   assert.deepEqual(final, before, 'rollback did not restore the schema');
-  assert.equal(rows, 0, 'dry-run data persisted');
+  assert.equal(rows, baseline.o, 'dry-run data persisted (the order count changed)');
+  const rowsAfter = await (async () => {
+    const c = new Client({ connectionString: process.env.DATABASE_URL });
+    await c.connect();
+    const r = (await c.query('select (select count(*)::int from arb_fills) f, (select count(*)::int from arb_pnl_reports) p')).rows[0];
+    await c.end();
+    return r;
+  })();
+  assert.equal(rowsAfter.f, baseline.f, 'dry-run data persisted (the fill count changed)');
+  assert.equal(rowsAfter.p, baseline.p, 'dry-run data persisted (the pnl report count changed)');
   console.log(`\nPASS: ${steps.length} steps ran on the real code and real Postgres; nothing persisted.`);
 })().catch((e) => { console.error('ERROR', e && e.stack ? e.stack : e); process.exit(1); });
