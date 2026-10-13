@@ -10,7 +10,7 @@ const opp = (over: Partial<ScanOpportunity> = {}): ScanOpportunity => ({
 });
 
 const books = { asks: [[100.0, 5], [100.2, 10]] as Level[], bids: [[100.6, 4], [100.3, 6]] as Level[] };
-const FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5 };
+const FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 };
 
 function ctx(over: Partial<DecisionContext> = {}, trader: Partial<TraderSettings> = {}): DecisionContext {
   return {

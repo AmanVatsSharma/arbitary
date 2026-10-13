@@ -1,5 +1,6 @@
 import type { ExchangeType } from '@arb-monitor/shared-types';
 
+/** The exchanges the Lead-Lag analysis records live feeds from. Bitget trades and is scanned, but has no feed here. */
 export const VENUES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc'];
 
 export const VENUE_LABEL: Record<ExchangeType, string> = {
@@ -7,6 +8,7 @@ export const VENUE_LABEL: Record<ExchangeType, string> = {
   okx: 'OKX',
   kucoin: 'KuCoin',
   mexc: 'MEXC',
+  bitget: 'Bitget',
 };
 
 /** A best bid/ask update from one venue, stamped with OUR receive time (one clock for all venues). */

@@ -10,6 +10,9 @@ import {
   parseMexcCandles,
   parseMexcDepth,
   parseMexcTrades,
+  parseBitgetCandles,
+  parseBitgetDepth,
+  parseBitgetTrades,
   parseOkxCandles,
   parseOkxDepth,
   parseOkxTrades,
@@ -153,5 +156,47 @@ describe('trade parsers', () => {
     expect(parseMexcTrades(input)).toEqual([]);
     expect(parseKucoinTrades(input)).toEqual([]);
     expect(parseOkxTrades(input)).toEqual([]);
+  });
+});
+
+// Bitget: the fixtures are trimmed copies of real public responses captured on 2026-10-13.
+describe('Bitget parsers', () => {
+  it('reads candles: [openTime(ms), open, high, low, close, baseVolume, quoteVolume, usdtVolume], oldest first', () => {
+    const c = parseBitgetCandles(fixture('bitget-candles'));
+    expect(c).toHaveLength(5);
+    expect(c[0]).toEqual({ t: 1791871200000, o: 83673.22, h: 83804.13, l: 83571.71, c: 83764.54, v: 63.316786 });
+    expect(c[4]).toEqual({ t: 1791885600000, o: 83627.75, h: 83667.63, l: 83435.06, c: 83490.6, v: 21.466214 });
+    expect(ascending(c)).toBe(true);
+  });
+
+  it('reads the book: {asks, bids, ts} with [price, size] as text, best price first', () => {
+    const b = parseBitgetDepth(fixture('bitget-depth'));
+    expect(b.asks[0]).toEqual([83486.17, 0.631247]);
+    expect(b.bids[0]).toEqual([83486.16, 0.302111]);
+    expect(b.asks).toHaveLength(5);
+    expect(b.bids).toHaveLength(5);
+    expect(b.asks.every((l, i) => i === 0 || l[0] >= b.asks[i - 1][0])).toBe(true);
+    expect(b.bids.every((l, i) => i === 0 || l[0] <= b.bids[i - 1][0])).toBe(true);
+  });
+
+  it('reads recent trades, newest first, with the taker side', () => {
+    const t = parseBitgetTrades(fixture('bitget-trades'));
+    expect(t).toHaveLength(5);
+    expect(t[0]).toEqual({ id: '1493846765792378880', t: 1791886743972, price: 83490.6, qty: 0.003622, side: 'sell' });
+    expect(t[1]).toMatchObject({ price: 83484.91, qty: 0.000017, side: 'buy' });
+    expect(t.every((x, i) => i === 0 || x.t <= t[i - 1].t)).toBe(true);
+  });
+
+  it('drops a bad candle, level or trade instead of repairing it', () => {
+    expect(parseBitgetCandles({ data: [['1', '0', '2', '1', '1', '1'], ['2', '1', '1', '2', '1', '1']] })).toEqual([]);
+    expect(parseBitgetDepth({ data: { asks: [['0', '1'], ['5', '0'], ['x', '1']], bids: [] } }).asks).toEqual([]);
+    expect(parseBitgetTrades({ data: [{ tradeId: '1', side: 'buy', price: '0', size: '1', ts: '5' }] })).toEqual([]);
+    expect(parseBitgetTrades({ data: [{ tradeId: '1', side: 'maybe', price: '1', size: '1', ts: '5' }] })).toEqual([]);
+  });
+
+  it.each(GARBAGE)('never throws on garbage (%p)', (input) => {
+    expect(parseBitgetCandles(input)).toEqual([]);
+    expect(parseBitgetDepth(input)).toEqual({ bids: [], asks: [] });
+    expect(parseBitgetTrades(input)).toEqual([]);
   });
 });

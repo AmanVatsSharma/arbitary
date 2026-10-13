@@ -44,7 +44,7 @@ export class MicrostructureService implements OnModuleInit, OnModuleDestroy {
   private readonly feeds = new Map<ExchangeType, FeedConnection>();
   private readonly stampLag = new Map<ExchangeType, number[]>();
   private readonly cache = new Map<string, { at: number; value: unknown }>();
-  private readonly specs: Record<ExchangeType, FeedSpec>;
+  private readonly specs: Partial<Record<ExchangeType, FeedSpec>>;
   readonly symbol: string;
 
   /** Replaceable in tests. */
@@ -63,7 +63,7 @@ export class MicrostructureService implements OnModuleInit, OnModuleDestroy {
     }
     for (const venue of VENUES) {
       const conn = new FeedConnection({
-        spec: this.specs[venue],
+        spec: this.specOf(venue),
         onTick: (t) => this.ingest(t),
         onStatus: (s) => this.logger.log(`${venue} market-data feed → ${s}`),
         onError: (m) => this.logger.warn(`${venue}: ${m}`),
@@ -73,6 +73,13 @@ export class MicrostructureService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** The feed definition of an exchange the analysis records. Only the four in VENUES have one (Bitget has none). */
+  private specOf(venue: ExchangeType): FeedSpec {
+    const spec = this.specs[venue];
+    if (!spec) throw new Error(`No live feed is defined for ${venue}.`);
+    return spec;
+  }
+
   onModuleDestroy(): void {
     for (const f of this.feeds.values()) f.stop();
   }
@@ -80,7 +87,7 @@ export class MicrostructureService implements OnModuleInit, OnModuleDestroy {
   /** Public so tests and replay tools can feed ticks without sockets. */
   ingest(tick: Tick): void {
     this.store.push(tick);
-    if (tick.exchangeTs !== undefined && (this.specs[tick.venue].exchangeTsMeans ?? 'quote') === 'quote') {
+    if (tick.exchangeTs !== undefined && (this.specOf(tick.venue).exchangeTsMeans ?? 'quote') === 'quote') {
       const ring = this.stampLag.get(tick.venue) ?? [];
       ring.push(tick.t - tick.exchangeTs);
       if (ring.length > STAMP_SAMPLES) ring.shift();
@@ -154,7 +161,7 @@ export class MicrostructureService implements OnModuleInit, OnModuleDestroy {
 
   private health(venue: ExchangeType, windowSec: number, end: number): VenueFeedHealth {
     const feed = this.feeds.get(venue);
-    const spec = this.specs[venue];
+    const spec = this.specOf(venue);
     const latest = this.store.latest(venue);
     const recent = this.store.since(venue, end - 60_000);
     const gaps: number[] = [];

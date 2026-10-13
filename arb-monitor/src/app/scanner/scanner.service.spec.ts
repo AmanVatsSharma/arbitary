@@ -4,7 +4,7 @@ import { ScannerService, type ScannerOptions } from './scanner.service';
 
 beforeAll(() => Logger.overrideLogger(false));
 
-const FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5 };
+const FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 };
 
 function inst(exchange: ExchangeType, symbol: string, bid: number, ask: number, over: Partial<InstrumentInfo> = {}): InstrumentInfo {
   return { exchange, symbol, base: symbol.replace('USDT', ''), quote: 'USDT', bid, ask, spreadBps: ((ask - bid) / ((ask + bid) / 2)) * 1e4, volume24hUsd: 5_000_000, ageMs: 900, ...over };
@@ -17,6 +17,7 @@ function market(): Record<ExchangeType, InstrumentInfo[]> {
     okx: [inst('okx', 'XYZUSDT', 100.1, 100.2)],
     kucoin: [inst('kucoin', 'XYZUSDT', 99.8, 99.95), inst('kucoin', 'BTCUSDT', 83027.2, 83027.3)],
     mexc: [inst('mexc', 'XYZUSDT', 100.5, 100.6), inst('mexc', 'BTCUSDT', 83030.54, 83030.55)],
+    bitget: [],
   };
 }
 
@@ -101,7 +102,7 @@ describe('ScannerService scan', () => {
   it('does not stack scans: a scan started while one runs shares it', async () => {
     const { svc, instruments } = make();
     await Promise.all([svc.scan(), svc.scan(), svc.scan()]);
-    expect(instruments.all).toHaveBeenCalledTimes(4); // once per exchange, for one scan
+    expect(instruments.all).toHaveBeenCalledTimes(5); // once per exchange (five now), for one scan
   });
 
   it('does nothing when switched off', async () => {

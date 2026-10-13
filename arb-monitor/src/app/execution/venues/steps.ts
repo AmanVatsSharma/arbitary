@@ -20,3 +20,9 @@ export function roundToStep(x: number, step: string): string {
   const unit = parseFloat(step);
   return trimZeros((Math.round(x / unit) * unit).toFixed(decimalsOfStep(step)));
 }
+
+/** The smallest multiple of `step` that is not below `x` (for a price cap that must never end up under the price it protects). */
+export function ceilToStep(x: number, step: string): string {
+  const unit = parseFloat(step);
+  return trimZeros((Math.ceil(x / unit - 1e-9) * unit).toFixed(decimalsOfStep(step)));
+}

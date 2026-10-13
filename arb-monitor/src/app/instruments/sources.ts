@@ -4,6 +4,8 @@ import {
   parseBinanceCatalog,
   parseBinancePrices,
   parseBinanceVolumes,
+  parseBitgetCatalog,
+  parseBitgetPrices,
   parseKucoinCatalog,
   parseKucoinPrices,
   parseMexcCatalog,
@@ -22,15 +24,16 @@ export interface SourceTimeouts {
 
 export const DEFAULT_TIMEOUTS: SourceTimeouts = { catalogMs: 45_000, callMs: 15_000 };
 
-const LABEL: Record<ExchangeType, string> = { binance: 'Binance', okx: 'OKX', kucoin: 'KuCoin', mexc: 'MEXC' };
+const LABEL: Record<ExchangeType, string> = { binance: 'Binance', okx: 'OKX', kucoin: 'KuCoin', mexc: 'MEXC', bitget: 'Bitget' };
 
-/** The four exchanges' public market-data endpoints (no keys). Measured sizes are in the design spec. */
+/** The five exchanges' public market-data endpoints (no keys). Measured sizes are in the design spec. */
 export function createSources(fetchFn: typeof fetch = fetch, timeouts: SourceTimeouts = DEFAULT_TIMEOUTS): InstrumentSource[] {
   const get = (exchange: ExchangeType, url: string, ms: number) => getPublicJson(fetchFn, LABEL[exchange], url, ms);
   const BN = 'https://api.binance.com';
   const MX = 'https://api.mexc.com';
   const KC = 'https://api.kucoin.com';
   const OKX = 'https://www.okx.com';
+  const BG = 'https://api.bitget.com';
 
   return [
     {
@@ -57,6 +60,12 @@ export function createSources(fetchFn: typeof fetch = fetch, timeouts: SourceTim
       fetchCatalog: async () => parseMexcCatalog(await get('mexc', `${MX}/api/v3/exchangeInfo`, timeouts.catalogMs)),
       fetchPrices: async () => parseMexcPrices(await get('mexc', `${MX}/api/v3/ticker/bookTicker`, timeouts.callMs)),
       fetchVolumes: async () => parseMexcVolumes(await get('mexc', `${MX}/api/v3/ticker/24hr`, timeouts.callMs)),
+    },
+    {
+      // One tickers call carries the best bid, best ask and 24h USDT volume for all of Bitget's ~3,500 symbols.
+      exchange: 'bitget',
+      fetchCatalog: async () => parseBitgetCatalog(await get('bitget', `${BG}/api/v2/spot/public/symbols`, timeouts.catalogMs)),
+      fetchPrices: async () => parseBitgetPrices(await get('bitget', `${BG}/api/v2/spot/market/tickers`, timeouts.callMs)),
     },
   ];
 }

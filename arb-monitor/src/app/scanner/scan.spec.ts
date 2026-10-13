@@ -1,7 +1,7 @@
 import type { ExchangeType } from '@arb-monitor/shared-types';
 import { scanQuotes, type ScanOptions, type ScanQuote } from './scan';
 
-const FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5 };
+const FEES: Record<ExchangeType, number> = { binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 };
 const OPTS: ScanOptions = { feeBps: FEES, maxAgeMs: 10_000, minVolumeUsd: 250_000, maxGrossBps: 300, maxSpreadBps: 50 };
 
 const q = (exchange: ExchangeType, bid: number, ask: number, over: Partial<ScanQuote> = {}): ScanQuote => ({
@@ -122,7 +122,7 @@ describe('scanQuotes: costs decide', () => {
   });
 
   it('uses the fee of each exchange: zero fees make the gross gap the net gap', () => {
-    const free = { ...OPTS, feeBps: { binance: 0, okx: 0, kucoin: 0, mexc: 0 } };
+    const free = { ...OPTS, feeBps: { binance: 0, okx: 0, kucoin: 0, mexc: 0, bitget: 0 } };
     const r = scanQuotes([q('kucoin', 99.8, 99.95), q('mexc', 100.5, 100.6)], free);
     expect(r.items[0].netBps).toBeCloseTo(r.items[0].grossBps, 9);
   });

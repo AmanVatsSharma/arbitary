@@ -24,7 +24,7 @@ const pick = (sources: InstrumentSource[], exchange: string): InstrumentSource =
 describe('createSources', () => {
   it('has one source per exchange', () => {
     const { fetchFn } = stubFetch({});
-    expect(createSources(fetchFn).map((s) => s.exchange).sort()).toEqual(['binance', 'kucoin', 'mexc', 'okx']);
+    expect(createSources(fetchFn).map((s) => s.exchange).sort()).toEqual(['binance', 'bitget', 'kucoin', 'mexc', 'okx']);
   });
 
   it('Binance asks for the spot-only trading catalog, the book ticker and the 24h ticker', async () => {
@@ -50,6 +50,19 @@ describe('createSources', () => {
       'https://api.mexc.com/api/v3/exchangeInfo',
       'https://api.mexc.com/api/v3/ticker/bookTicker',
       'https://api.mexc.com/api/v3/ticker/24hr',
+    ]);
+  });
+
+  it('Bitget asks for its symbols list and its one bulk tickers call, which carries the volume too', async () => {
+    const { fetchFn, urls } = stubFetch({});
+    const sources = createSources(fetchFn);
+    const s = pick(sources, 'bitget');
+    expect(s.fetchVolumes).toBeUndefined();
+    await s.fetchCatalog();
+    await s.fetchPrices();
+    expect(urls).toEqual([
+      'https://api.bitget.com/api/v2/spot/public/symbols',
+      'https://api.bitget.com/api/v2/spot/market/tickers',
     ]);
   });
 

@@ -6,7 +6,8 @@ import type { ChartCandle, DepthLevel, PublicTrade } from '@arb-monitor/shared-t
  * response yields nothing and the caller says so, instead of drawing a made-up bar.
  *
  * Provenance: Binance, MEXC and KuCoin shapes were captured live on 2026-10-10 (see __fixtures__/README.md). OKX's come
- * from its documented shapes only (okx.com was unreachable from the dev machine), so treat them as unverified.
+ * from its documented shapes only (okx.com was unreachable from the dev machine), so treat them as unverified. Bitget's
+ * were captured live on 2026-10-13.
  */
 
 type Row = unknown[];
@@ -64,6 +65,11 @@ export function parseOkxCandles(body: unknown): ChartCandle[] {
   return ascending(asRows(field(body, 'data')).map((r) => candle(r[0], r[1], r[2], r[3], r[4], r[5])));
 }
 
+/** Bitget: `[openTime(ms), open, high, low, close, baseVolume, quoteVolume, usdtVolume]`, oldest first. */
+export function parseBitgetCandles(body: unknown): ChartCandle[] {
+  return ascending(asRows(field(body, 'data')).map((r) => candle(r[0], r[1], r[2], r[3], r[4], r[5])));
+}
+
 // ------------------------------------------------------------------- depth
 
 interface Book {
@@ -98,6 +104,9 @@ export function parseOkxDepth(body: unknown): Book {
   const data = field(body, 'data');
   return book(Array.isArray(data) ? data[0] : undefined);
 }
+
+/** Bitget: `{data: {asks, bids, ts}}` with `[price, size]` as text. */
+export const parseBitgetDepth = (body: unknown): Book => book(field(body, 'data'));
 
 // ------------------------------------------------------------------ trades
 
@@ -156,6 +165,18 @@ export function parseOkxTrades(body: unknown): PublicTrade[] {
     const side = r.side === 'buy' || r.side === 'sell' ? r.side : null;
     const id = typeof r.tradeId === 'string' || typeof r.tradeId === 'number' ? String(r.tradeId) : '';
     const made = trade(id || `${String(r.ts)}:${String(r.px)}`, r.ts, r.px, r.sz, side);
+    if (made) out.push(made);
+  }
+  return newestFirst(out, false);
+}
+
+/** Bitget: `{data: [{tradeId, side, price, size, ts(ms)}]}`, newest first, `side` is the taker side. */
+export function parseBitgetTrades(body: unknown): PublicTrade[] {
+  const out: PublicTrade[] = [];
+  for (const r of asObjects(field(body, 'data'))) {
+    const side = r.side === 'buy' || r.side === 'sell' ? r.side : null;
+    const id = typeof r.tradeId === 'string' || typeof r.tradeId === 'number' ? String(r.tradeId) : '';
+    const made = trade(id || `${String(r.ts)}:${String(r.price)}`, r.ts, r.price, r.size, side);
     if (made) out.push(made);
   }
   return newestFirst(out, false);

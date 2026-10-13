@@ -126,6 +126,16 @@ describe('GuardrailService with the instruments snapshot', () => {
     expect(okxSell.notionalUsd).toBeCloseTo(0.05 * 2500, 6);
   });
 
+  it('prices a Bitget order from the snapshot, because Bitget has no live feed (even for the symbol the feeds track)', async () => {
+    const instruments = instrumentsStub({ referenceQuote: jest.fn(() => ({ bid: 59995, ask: 60005 })), listed: jest.fn(() => true) });
+    const { svc, micro } = make({ quote: null, instruments });
+    const r = await svc.check({ ...buy, exchange: 'bitget' });
+    expect(r.allowed).toBe(true);
+    expect(r.notionalUsd).toBeCloseTo(0.002 * 60005, 6);
+    expect(micro.referenceQuote).toHaveBeenCalledWith('bitget', expect.any(Number));
+    expect(instruments.referenceQuote).toHaveBeenCalledWith('bitget', 'BTCUSDT', expect.any(Number));
+  });
+
   it('keeps the live feed first for its own symbol and applies no thin-market rule to it', async () => {
     const instruments = instrumentsStub({ liquidity: jest.fn(() => ({ spreadBps: 900, volume24hUsd: 1 })) });
     const { svc } = make({ instruments });

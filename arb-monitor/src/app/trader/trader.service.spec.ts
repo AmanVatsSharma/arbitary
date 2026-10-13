@@ -295,7 +295,7 @@ describe('TraderService: arming and state', () => {
     const { svc } = make();
     await svc.setMode('live', null); // reads the balances on the way
     const r = svc.state().readiness;
-    expect(r.map((x) => x.exchange)).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
+    expect(r.map((x) => x.exchange)).toEqual(['binance', 'okx', 'kucoin', 'mexc', 'bitget']);
     expect(r[2]).toMatchObject({ exchange: 'kucoin', enabled: true, connected: true });
   });
 

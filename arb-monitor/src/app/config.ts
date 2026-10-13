@@ -110,6 +110,8 @@ export const appConfig: AppConfig = {
     okx: feeBps('okx', 10),
     kucoin: feeBps('kucoin', 10),
     mexc: feeBps('mexc', 5),
+    // Bitget's standard spot fee is 0.1% (a few pairs list 0.2%); enter the real tier in the Arbitrage settings.
+    bitget: feeBps('bitget', 10),
   },
   instrumentsPriceIntervalMs: num('INSTRUMENTS_PRICE_INTERVAL_MS', 3_000),
   instrumentsVolumeIntervalMs: num('INSTRUMENTS_VOLUME_INTERVAL_MS', 30_000),
@@ -135,4 +137,5 @@ export const EXCHANGE_PROBE_TARGETS: ExchangeProbeTarget[] = [
   { exchange: 'okx', healthUrl: 'https://www.okx.com/api/v5/public/time', label: 'OKX' },
   { exchange: 'kucoin', healthUrl: 'https://api.kucoin.com/api/v1/timestamp', label: 'KuCoin' },
   { exchange: 'mexc', healthUrl: 'https://api.mexc.com/api/v3/ping', label: 'MEXC' },
+  { exchange: 'bitget', healthUrl: 'https://api.bitget.com/api/v2/public/time', label: 'Bitget' },
 ];

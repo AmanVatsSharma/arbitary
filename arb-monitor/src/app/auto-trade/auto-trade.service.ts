@@ -31,7 +31,7 @@ export class AutoTradeService {
     minSpreadBps: 25,
     maxPositionSize: 5,
     maxDailyTrades: 50,
-    exchanges: ['binance', 'okx', 'kucoin', 'mexc'],
+    exchanges: ['binance', 'okx', 'kucoin', 'mexc', 'bitget'],
   };
 
   getConfig(): AutoTradeConfig {

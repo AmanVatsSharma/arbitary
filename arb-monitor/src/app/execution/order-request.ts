@@ -29,7 +29,7 @@ export interface ParsedOrderRequest {
   price?: number;
 }
 
-const EXCHANGES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc'];
+const EXCHANGES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 const SYMBOL_RE = /^[A-Z0-9]{5,20}$/;
 /** OKX and KuCoin write BTC-USDT; we map BTCUSDT to it, which only works for USDT-quoted symbols. */
 const USDT_QUOTED_RE = /^[A-Z0-9]{2,15}USDT$/;

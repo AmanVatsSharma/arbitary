@@ -20,7 +20,7 @@ export class PairRequestError extends Error {
   }
 }
 
-const EXCHANGES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc'];
+const EXCHANGES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 const SYMBOL_RE = /^[A-Z0-9]{5,20}$/;
 /** Same rule as single orders on OKX and KuCoin; both exchanges of a pair may be any of the four, so pairs are USDT-quoted. */
 const USDT_QUOTED_RE = /^[A-Z0-9]{2,15}USDT$/;

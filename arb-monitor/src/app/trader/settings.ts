@@ -3,7 +3,7 @@ import { appConfig } from '../config';
 
 export const LIVE_CONFIRMATION = 'TRADE LIVE';
 
-const EXCHANGES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc'];
+const EXCHANGES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 const SYMBOL = /^[A-Z0-9]{2,15}USDT$/;
 const MAX_SYMBOLS = 200;
 

@@ -37,7 +37,8 @@ function setup(opts: {
   validate?: jest.Mock;
   mexcValidate?: jest.Mock;
   kucoinValidate?: jest.Mock;
-  enabled?: Array<'binance' | 'okx' | 'kucoin' | 'mexc'>;
+  bitgetValidate?: jest.Mock;
+  enabled?: Array<'binance' | 'okx' | 'kucoin' | 'mexc' | 'bitget'>;
 } = {}) {
   const rows = new Map<string, StoredCredential>();
   const repo = {
@@ -49,12 +50,13 @@ function setup(opts: {
   const binance = venueDouble('binance', 'Binance');
   const mexc = venueDouble('mexc', 'MEXC', { validateKey: opts.mexcValidate ?? jest.fn(async () => UNKNOWN_PERMS) });
   const kucoin = venueDouble('kucoin', 'KuCoin', { validateKey: opts.kucoinValidate ?? jest.fn(async () => UNKNOWN_PERMS) });
-  const registry = new VenueRegistry([binance as never, mexc as never, kucoin as never], opts.enabled ?? ['binance']);
+  const bitget = venueDouble('bitget', 'Bitget', { validateKey: opts.bitgetValidate ?? jest.fn(async () => UNKNOWN_PERMS) });
+  const registry = new VenueRegistry([binance as never, mexc as never, kucoin as never, bitget as never], opts.enabled ?? ['binance']);
   const audit = { record: jest.fn(async () => undefined) };
   const db = { isReady: opts.dbReady ?? true };
   const v = opts.vault === undefined ? vault() : opts.vault;
   const svc = new CredentialsService(repo as never, validator as never, registry as never, audit as never, db as never, v);
-  return { svc, repo, validator, binance, mexc, kucoin, registry, audit, vault: v, rows };
+  return { svc, repo, validator, binance, mexc, kucoin, bitget, registry, audit, vault: v, rows };
 }
 
 describe('CredentialsService.connect (binance)', () => {
@@ -162,6 +164,22 @@ describe('CredentialsService.connect (other exchanges)', () => {
     expect(stored.apiPassphraseEnc!.toString('latin1')).not.toContain('my pass phrase');
   });
 
+  it('connects a Bitget key: validated through the venue, the passphrase stored encrypted for Bitget, any key accepted with a warning', async () => {
+    const { svc, bitget, rows, vault: v } = setup();
+    const key = 'bg_' + 'a1b2'.repeat(8);
+    const secret = 'c3d4'.repeat(16);
+    const status = await svc.connect('bitget', { apiKey: key, apiSecret: secret, passphrase: 'Bg Pass 1' }, '203.0.113.9');
+    expect(status).toMatchObject({ exchange: 'bitget', connected: true, ordersEnabled: false });
+    expect(bitget.configureCredentials).toHaveBeenCalledWith({ apiKey: key, apiSecret: secret, passphrase: 'Bg Pass 1' });
+    const stored = rows.get('bitget')!;
+    expect(v!.decrypt(stored.apiKeyEnc, 'bitget')).toBe(key);
+    expect(v!.decrypt(stored.apiPassphraseEnc as Buffer, 'bitget')).toBe('Bg Pass 1');
+    expect(() => v!.decrypt(stored.apiKeyEnc, 'okx')).toThrow();
+    expect(stored.permissions).toMatchObject({ withdrawalsUnknown: true });
+    expect(status.warning).toMatch(/does not show whether this key can withdraw/);
+    await expect(svc.connect('bitget', { apiKey: key, apiSecret: secret }, null)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('refuses a KuCoin key without a passphrase before calling the exchange', async () => {
     const { svc, kucoin } = setup();
     await expect(svc.connect('kucoin', { apiKey: KC_KEY, apiSecret: KC_SECRET, tradeOnlyConfirmed: true }, null)).rejects.toBeInstanceOf(BadRequestException);
@@ -213,9 +231,10 @@ describe('CredentialsService status / boot / disconnect', () => {
     expect(await setup().svc.status('okx')).toMatchObject({ available: false });
   });
 
-  it('lists all four exchanges', async () => {
+  it('lists all five exchanges, Bitget last, and says Bitget needs a passphrase', async () => {
     const all = await setup().svc.statusAll();
-    expect(all.map((s) => s.exchange)).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
+    expect(all.map((s) => s.exchange)).toEqual(['binance', 'okx', 'kucoin', 'mexc', 'bitget']);
+    expect(all.find((s) => s.exchange === 'bitget')).toMatchObject({ label: 'Bitget', available: true, needsPassphrase: true });
   });
 
   it('reports readiness flags without touching the DB when it is down', async () => {

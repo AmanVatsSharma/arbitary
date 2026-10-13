@@ -17,7 +17,7 @@ type FetchLike = (url: string, init?: Record<string, unknown>) => Promise<{ ok: 
 export function createFeedSpecs(
   { base, quote }: Instrument,
   fetchImpl: FetchLike = (url, init) => fetch(url, init as RequestInit) as unknown as ReturnType<FetchLike>,
-): Record<ExchangeType, FeedSpec> {
+): Partial<Record<ExchangeType, FeedSpec>> {
   const compact = `${base}${quote}`; // BTCUSDT
   const dashed = `${base}-${quote}`; // BTC-USDT
 

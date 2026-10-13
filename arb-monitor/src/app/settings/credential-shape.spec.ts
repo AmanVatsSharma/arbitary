@@ -10,6 +10,7 @@ describe('credential shapes', () => {
     expect(CREDENTIAL_SHAPE.mexc.needsPassphrase).toBe(false);
     expect(CREDENTIAL_SHAPE.okx.needsPassphrase).toBe(true);
     expect(CREDENTIAL_SHAPE.kucoin.needsPassphrase).toBe(true);
+    expect(CREDENTIAL_SHAPE.bitget.needsPassphrase).toBe(true);
   });
 });
 
@@ -39,6 +40,18 @@ describe('checkShape', () => {
     const missing = checkShape('kucoin', { apiKey: HEX(24), apiSecret: UUID });
     expect(missing).toMatchObject({ ok: false });
     expect((missing as { message: string }).message).toMatch(/passphrase/i);
+  });
+
+  it('accepts a Bitget key (bg_ and hex), a 64-character hex secret and a passphrase, and requires the passphrase', () => {
+    const key = 'bg_' + HEX(32);
+    expect(checkShape('bitget', { apiKey: key, apiSecret: HEX(64), passphrase: 'My Passphrase 1' })).toEqual({
+      ok: true, apiKey: key, apiSecret: HEX(64), passphrase: 'My Passphrase 1',
+    });
+    const missing = checkShape('bitget', { apiKey: key, apiSecret: HEX(64) });
+    expect(missing).toMatchObject({ ok: false });
+    expect((missing as { message: string }).message).toMatch(/passphrase/i);
+    expect(checkShape('bitget', { apiKey: 'bg key!', apiSecret: HEX(64), passphrase: 'p' }).ok).toBe(false);
+    expect(checkShape('bitget', { apiKey: key, apiSecret: 'short', passphrase: 'p' }).ok).toBe(false);
   });
 
   it('accepts an OKX key (a UUID), a hex secret and a passphrase', () => {

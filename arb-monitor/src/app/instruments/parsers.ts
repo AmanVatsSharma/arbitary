@@ -7,6 +7,7 @@ import type { CatalogEntry, PriceRow } from './types';
  *
  * Provenance: Binance, MEXC and KuCoin shapes were captured live on 2026-10-10. OKX's come from CCXT's parser only
  * (okx.com was unreachable from the dev machine), so treat them as unverified until read once from the server.
+ * Bitget's were captured live on 2026-10-13 (public endpoints, no key).
  */
 
 /** The app's own symbol form: base asset plus USDT, no separator. */
@@ -93,6 +94,22 @@ export function parseKucoinCatalog(body: unknown): CatalogEntry[] {
 /** `buy` is the best bid and `sell` the best ask; `volValue` is the 24h traded value in the quote currency. */
 export function parseKucoinPrices(body: unknown): PriceRow[] {
   return compact(rows(field(field(body, 'data'), 'ticker')).map((t) => priceRow(dashless(text(t.symbol)), t.buy, t.sell, t.volValue)));
+}
+
+// ----------------------------------------------------------------- Bitget
+
+/** `status` is "online" or "halt"; `symbol` is already in the app's form (BTCUSDT) and `baseCoin` is the asset. */
+export function parseBitgetCatalog(body: unknown): CatalogEntry[] {
+  return compact(
+    rows(field(body, 'data'))
+      .filter((s) => s.status === 'online' && s.quoteCoin === 'USDT')
+      .map((s) => entry(text(s.symbol), s.baseCoin)),
+  );
+}
+
+/** One call for all symbols: `bidPr` and `askPr` are the best prices, `usdtVolume` the 24h traded value in USDT. */
+export function parseBitgetPrices(body: unknown): PriceRow[] {
+  return compact(rows(field(body, 'data')).map((t) => priceRow(text(t.symbol), t.bidPr, t.askPr, t.usdtVolume)));
 }
 
 // -------------------------------------------------------------------- OKX

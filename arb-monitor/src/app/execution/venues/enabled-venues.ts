@@ -1,6 +1,6 @@
 import type { ExchangeType } from '@arb-monitor/shared-types';
 
-export const ALL_VENUES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc'];
+export const ALL_VENUES: readonly ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 
 /**
  * The exchanges allowed to place orders, from ENABLED_VENUES (comma list). Defaults to Binance only, so

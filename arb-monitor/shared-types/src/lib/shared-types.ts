@@ -2,7 +2,7 @@
 /* Core domain types                                                   */
 /* ------------------------------------------------------------------ */
 
-export type ExchangeType = 'binance' | 'okx' | 'kucoin' | 'mexc';
+export type ExchangeType = 'binance' | 'okx' | 'kucoin' | 'mexc' | 'bitget';
 
 export interface ExchangeAccountConfig {
   exchange: ExchangeType;

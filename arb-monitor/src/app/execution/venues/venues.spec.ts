@@ -15,6 +15,11 @@ describe('parseEnabledVenues', () => {
     expect(parseEnabledVenues('mexc,okx,okx')).toEqual(['okx', 'mexc']);
   });
 
+  it('knows Bitget, listed after the other four', () => {
+    expect(parseEnabledVenues('bitget,okx')).toEqual(['okx', 'bitget']);
+    expect(parseEnabledVenues('binance,okx,kucoin,mexc,bitget')).toEqual(['binance', 'okx', 'kucoin', 'mexc', 'bitget']);
+  });
+
   it('ignores unknown names and falls back to binance when nothing valid is left', () => {
     expect(parseEnabledVenues('okx,coinbase')).toEqual(['okx']);
     expect(parseEnabledVenues('coinbase')).toEqual(['binance']);

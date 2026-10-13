@@ -28,7 +28,7 @@ export class TraderNotReadyError extends Error {
   }
 }
 
-const EXCHANGES: ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc'];
+const EXCHANGES: ExchangeType[] = ['binance', 'okx', 'kucoin', 'mexc', 'bitget'];
 const KEEP_TRADES = 1000;
 const BOOK_LEVELS = 20;
 const CANDIDATES_PER_TICK = 5;

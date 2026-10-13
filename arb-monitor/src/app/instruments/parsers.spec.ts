@@ -4,6 +4,8 @@ import {
   parseBinanceCatalog,
   parseBinancePrices,
   parseBinanceVolumes,
+  parseBitgetCatalog,
+  parseBitgetPrices,
   parseKucoinCatalog,
   parseKucoinPrices,
   parseMexcCatalog,
@@ -27,6 +29,8 @@ const kucoinSymbols = fixture('kucoin-symbols');
 const kucoinAll = fixture('kucoin-all');
 const okxInstruments = fixture('okx-instruments');
 const okxTickers = fixture('okx-tickers');
+const bitgetSymbols = fixture('bitget-symbols');
+const bitgetTickers = fixture('bitget-tickers');
 
 const GARBAGE: unknown[] = [null, undefined, {}, [], 'oops', 42, { code: -1121, msg: 'Invalid symbol.' }, { data: 'x' }];
 
@@ -98,6 +102,46 @@ describe('KuCoin parsers', () => {
   it.each(GARBAGE)('never throws on garbage input (%p)', (input) => {
     expect(parseKucoinCatalog(input)).toEqual([]);
     expect(parseKucoinPrices(input)).toEqual([]);
+  });
+});
+
+// The Bitget fixtures are trimmed copies of the real public responses captured on 2026-10-13: a halted USDT symbol
+// (SWEATUSDT), a non-USDT symbol (USDCEUR) and a ticker with no price (RSKYDUSDT) are real rows, not hand-made ones.
+describe('Bitget parsers', () => {
+  it('lists only online USDT spot symbols, with the base coin (a halted symbol and a non-USDT quote are left out)', () => {
+    expect(parseBitgetCatalog(bitgetSymbols)).toEqual([
+      { symbol: 'DOGEUSDT', base: 'DOGE' },
+      { symbol: 'BTCUSDT', base: 'BTC' },
+      { symbol: 'ETHUSDT', base: 'ETH' },
+    ]);
+  });
+
+  it('takes bidPr and askPr, and usdtVolume as the 24h USD volume, from the one tickers call', () => {
+    const rows = parseBitgetPrices(bitgetTickers);
+    const btc = rows.find((r) => r.symbol === 'BTCUSDT');
+    expect(btc).toBeDefined();
+    expect(btc!.bid).toBeGreaterThan(0);
+    expect(btc!.ask).toBeGreaterThanOrEqual(btc!.bid);
+    expect(btc!.volume24hUsd).toBeGreaterThan(1e6);
+    const doge = rows.find((r) => r.symbol === 'DOGEUSDT');
+    expect(doge).toMatchObject({ symbol: 'DOGEUSDT', bid: 0.08382, ask: 0.08383 });
+  });
+
+  it('drops a ticker with no price (RSKYDUSDT is 0 and 0) and a non-USDT quote', () => {
+    const symbols = parseBitgetPrices(bitgetTickers).map((r) => r.symbol);
+    expect(symbols).not.toContain('RSKYDUSDT');
+    expect(symbols).not.toContain('USDCEUR');
+    expect(symbols).toContain('SWEATUSDT'); // priced, though halted: the catalog decides what trades, the service joins the two
+  });
+
+  it.each(GARBAGE)('never throws on garbage input (%p)', (input) => {
+    expect(parseBitgetCatalog(input)).toEqual([]);
+    expect(parseBitgetPrices(input)).toEqual([]);
+  });
+
+  it('reads an error answer as nothing', () => {
+    expect(parseBitgetCatalog({ code: '40404', msg: 'Request URL NOT FOUND', data: null })).toEqual([]);
+    expect(parseBitgetPrices({ code: '40404', msg: 'Request URL NOT FOUND', data: null })).toEqual([]);
   });
 });
 

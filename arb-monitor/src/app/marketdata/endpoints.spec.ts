@@ -8,6 +8,7 @@ describe('venueSymbol', () => {
     expect(venueSymbol('mexc', 'ETHUSDT')).toBe('ETHUSDT');
     expect(venueSymbol('kucoin', 'ETHUSDT')).toBe('ETH-USDT');
     expect(venueSymbol('okx', '1000SATSUSDT')).toBe('1000SATS-USDT');
+    expect(venueSymbol('bitget', 'ETHUSDT')).toBe('ETHUSDT');
   });
 
   it('is null for anything that is not a USDT symbol', () => {
@@ -34,7 +35,8 @@ describe('candlesUrl', () => {
   });
 
   it('never asks for more candles per call than the exchange gives', () => {
-    expect(MAX_CANDLES_PER_CALL).toEqual({ binance: 1000, mexc: 500, kucoin: 1500, okx: 300 });
+    expect(MAX_CANDLES_PER_CALL).toEqual({ binance: 1000, mexc: 500, kucoin: 1500, okx: 300, bitget: 1000 });
+    expect(candlesUrl('bitget', 'ETHUSDT', '1m', 5000, undefined, NOW)).toContain('limit=1000');
     expect(candlesUrl('binance', 'ETHUSDT', '1m', 5000, undefined, NOW)).toContain('limit=1000');
     expect(candlesUrl('mexc', 'ETHUSDT', '1m', 5000, undefined, NOW)).toContain('limit=500');
   });
@@ -70,6 +72,20 @@ describe('candlesUrl', () => {
     expect(older).toContain('limit=100');
   });
 
+  it('Bitget: its own timeframe names, UTC days and weeks, and the window ends just before the given time to page back', () => {
+    expect(candlesUrl('bitget', 'ETHUSDT', '1h', 3, undefined, NOW)).toBe('https://api.bitget.com/api/v2/spot/market/candles?symbol=ETHUSDT&granularity=1h&limit=3');
+    expect(candlesUrl('bitget', 'ETHUSDT', '1m', 3, undefined, NOW)).toContain('granularity=1min');
+    expect(candlesUrl('bitget', 'ETHUSDT', '5m', 3, undefined, NOW)).toContain('granularity=5min');
+    expect(candlesUrl('bitget', 'ETHUSDT', '15m', 3, undefined, NOW)).toContain('granularity=15min');
+    expect(candlesUrl('bitget', 'ETHUSDT', '30m', 3, undefined, NOW)).toContain('granularity=30min');
+    expect(candlesUrl('bitget', 'ETHUSDT', '4h', 3, undefined, NOW)).toContain('granularity=4h');
+    expect(candlesUrl('bitget', 'ETHUSDT', '1d', 3, undefined, NOW)).toContain('granularity=1Dutc');
+    expect(candlesUrl('bitget', 'ETHUSDT', '1w', 3, undefined, NOW)).toContain('granularity=1Wutc');
+    expect(candlesUrl('bitget', 'ETHUSDT', '1h', 500, 1_700_000_000_000, NOW)).toBe(
+      'https://api.bitget.com/api/v2/spot/market/candles?symbol=ETHUSDT&granularity=1h&limit=500&endTime=1699999999999',
+    );
+  });
+
   it('refuses to build a URL for a symbol the exchange cannot write', () => {
     expect(() => candlesUrl('kucoin', 'ETHBTC', '1m', 3, undefined, NOW)).toThrow(/symbol/i);
   });
@@ -81,6 +97,7 @@ describe('depthUrl', () => {
     expect(depthUrl('mexc', 'ETHUSDT', 20)).toBe('https://api.mexc.com/api/v3/depth?symbol=ETHUSDT&limit=20');
     expect(depthUrl('kucoin', 'ETHUSDT', 20)).toBe('https://api.kucoin.com/api/v1/market/orderbook/level2_20?symbol=ETH-USDT');
     expect(depthUrl('okx', 'ETHUSDT', 20)).toBe('https://www.okx.com/api/v5/market/books?instId=ETH-USDT&sz=20');
+    expect(depthUrl('bitget', 'ETHUSDT', 20)).toBe('https://api.bitget.com/api/v2/spot/market/orderbook?symbol=ETHUSDT&type=step0&limit=20');
   });
 
   it('uses the nearest size the exchange allows, never more than 50', () => {
@@ -96,6 +113,7 @@ describe('tradesUrl', () => {
     expect(tradesUrl('mexc', 'ETHUSDT', 50)).toBe('https://api.mexc.com/api/v3/trades?symbol=ETHUSDT&limit=50');
     expect(tradesUrl('kucoin', 'ETHUSDT', 50)).toBe('https://api.kucoin.com/api/v1/market/histories?symbol=ETH-USDT');
     expect(tradesUrl('okx', 'ETHUSDT', 50)).toBe('https://www.okx.com/api/v5/market/trades?instId=ETH-USDT&limit=50');
+    expect(tradesUrl('bitget', 'ETHUSDT', 50)).toBe('https://api.bitget.com/api/v2/spot/market/fills?symbol=ETHUSDT&limit=50');
   });
 
   it('caps the count', () => {

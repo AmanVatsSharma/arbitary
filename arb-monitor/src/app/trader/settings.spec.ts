@@ -4,10 +4,10 @@ describe('defaultSettings', () => {
   it('starts off, on standard fees, with cautious limits', () => {
     const s = defaultSettings();
     expect(s.mode).toBe('off');
-    expect(s.scanner.feeBps).toEqual({ binance: 10, okx: 10, kucoin: 10, mexc: 5 });
+    expect(s.scanner.feeBps).toEqual({ binance: 10, okx: 10, kucoin: 10, mexc: 5, bitget: 10 });
     expect(s.scanner).toMatchObject({ minVolumeUsd: 250_000, maxGrossBps: 300, maxSpreadBps: 50 });
     expect(s.trader).toMatchObject({ minNetBps: 8, minProfitUsd: 0.05, maxNotionalUsd: 100, maxTradesPerHour: 20, maxDailyLossUsd: 5, cooldownSec: 60 });
-    expect(s.trader.allowedExchanges).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
+    expect(s.trader.allowedExchanges).toEqual(['binance', 'okx', 'kucoin', 'mexc', 'bitget']);
     expect(s.trader.allowSymbols).toEqual([]);
     expect(s.trader.blockSymbols).toEqual([]);
   });
@@ -27,7 +27,7 @@ describe('parseSettingsUpdate', () => {
     if (r.ok) {
       expect(r.value.trader.minNetBps).toBe(15);
       expect(r.value.trader.maxNotionalUsd).toBe(100);
-      expect(r.value.scanner.feeBps).toEqual({ binance: 10, okx: 10, kucoin: 10, mexc: 2 });
+      expect(r.value.scanner.feeBps).toEqual({ binance: 10, okx: 10, kucoin: 10, mexc: 2, bitget: 10 });
     }
   });
 
@@ -112,6 +112,29 @@ describe('restoreSettings (what is read back from the database)', () => {
     const r = restoreSettings(JSON.parse(JSON.stringify(saved)));
     expect(r.trader.minNetBps).toBe(12);
     expect(r.mode).toBe('off');
+  });
+
+  it('restores a document saved before Bitget existed: the owner\'s values stay, Bitget gets the standard fee, and it is not in the allowed list until ticked', () => {
+    const old = JSON.parse(JSON.stringify(defaultSettings()));
+    delete old.scanner.feeBps.bitget;
+    old.scanner.feeBps.mexc = 4;
+    old.trader.allowedExchanges = ['binance', 'okx', 'kucoin', 'mexc'];
+    old.trader.maxNotionalUsd = 10;
+    old.mode = 'dry_run';
+    const r = restoreSettings(old);
+    expect(r.scanner.feeBps).toEqual({ binance: 10, okx: 10, kucoin: 10, mexc: 4, bitget: 10 });
+    expect(r.trader.allowedExchanges).toEqual(['binance', 'okx', 'kucoin', 'mexc']);
+    expect(r.trader.maxNotionalUsd).toBe(10);
+    expect(r.mode).toBe('dry_run');
+  });
+
+  it('accepts bitget in the allowed list and in the fees', () => {
+    const r = parseSettingsUpdate({ scanner: { feeBps: { bitget: 8 } }, trader: { allowedExchanges: ['okx', 'bitget'] } }, defaultSettings());
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.scanner.feeBps.bitget).toBe(8);
+      expect(r.value.trader.allowedExchanges).toEqual(['okx', 'bitget']);
+    }
   });
 
   it('resumes a dry run, which sends nothing', () => {

@@ -42,6 +42,14 @@ export const CREDENTIAL_SHAPE: Record<ExchangeType, CredentialShape> = {
     secretRe: /^[A-Za-z0-9]{16,128}$/,
     message: 'The OKX API key and secret must be letters, digits and dashes only, exactly as OKX shows them.',
   },
+  bitget: {
+    label: 'Bitget',
+    needsPassphrase: true,
+    // Bitget keys look like "bg_" followed by hex; the secret is a long hex string. Deliberately loose, like the others.
+    keyRe: /^[A-Za-z0-9_-]{16,80}$/,
+    secretRe: /^[A-Za-z0-9]{16,128}$/,
+    message: 'The Bitget API key (bg_ and letters or digits) and secret must be pasted exactly as Bitget shows them.',
+  },
 };
 
 export type ShapeResult =
