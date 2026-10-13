@@ -105,16 +105,19 @@ async function snapshot(client) {
     await creds.put({ exchange: 'kucoin', apiKeyEnc: Buffer.from('k-key'), apiSecretEnc: Buffer.from('k-sec'), apiPassphraseEnc: Buffer.from('k-pass'), keyHint: 'KUKU', masterKeyId: 'dry', permissions: perm, verifiedAt });
     await creds.put({ exchange: 'okx', apiKeyEnc: Buffer.from('o-key'), apiSecretEnc: Buffer.from('o-sec'), apiPassphraseEnc: Buffer.from('o-pass'), keyHint: 'OKOK', masterKeyId: 'dry', permissions: perm, verifiedAt });
     await creds.put({ exchange: 'mexc', apiKeyEnc: Buffer.from('m-key'), apiSecretEnc: Buffer.from('m-sec'), keyHint: 'MXMX', masterKeyId: 'dry', permissions: perm, verifiedAt });
+    await creds.put({ exchange: 'bitget', apiKeyEnc: Buffer.from('g-key'), apiSecretEnc: Buffer.from('g-sec'), apiPassphraseEnc: Buffer.from('g-pass'), keyHint: 'BGBG', masterKeyId: 'dry', permissions: { ...perm, withdrawalsUnknown: true }, verifiedAt });
+    assert.deepEqual([...(await creds.get('bitget')).apiPassphraseEnc], [...Buffer.from('g-pass')], 'bitget passphrase bytea round trip');
+    assert.equal((await creds.get('bitget')).permissions.withdrawalsUnknown, true, 'bitget permissions jsonb round trip');
     const kc = await creds.get('kucoin');
     assert.deepEqual([...kc.apiPassphraseEnc], [...Buffer.from('k-pass')], 'passphrase bytea round trip');
     assert.equal((await creds.get('binance')).apiPassphraseEnc, null, 'binance has no passphrase');
     assert.equal((await creds.get('mexc')).apiPassphraseEnc, null, 'mexc has no passphrase');
     assert.equal((await creds.get('okx')).keyHint, 'OKOK');
-    ok('credentials for four exchanges coexist; passphrase bytes round trip, null where there is none');
+    ok('credentials for five exchanges coexist (Bitget included); passphrase bytes round trip, null where there is none');
     await creds.put({ exchange: 'kucoin', apiKeyEnc: Buffer.from('k-key2'), apiSecretEnc: Buffer.from('k-sec2'), keyHint: 'KUK2', masterKeyId: 'dry', permissions: perm, verifiedAt });
     assert.equal((await creds.get('kucoin')).apiPassphraseEnc, null, 're-saving without a passphrase clears the old one');
     ok('credentials re-save without a passphrase clears the stored one');
-    await creds.delete('kucoin'); await creds.delete('okx'); await creds.delete('mexc'); await creds.delete('binance');
+    await creds.delete('kucoin'); await creds.delete('okx'); await creds.delete('mexc'); await creds.delete('binance'); await creds.delete('bitget');
     ok('credentials cleanup');
 
     // Orders on other exchanges, as the two-leg ticket writes them.
