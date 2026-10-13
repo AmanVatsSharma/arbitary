@@ -249,6 +249,7 @@ export class BitgetVenue implements ExchangeVenue {
       status: state ? statusOf(state) : 'submitted',
       filledSize: filled,
       avgFillPrice: filled > 0 ? avg : undefined,
+      exchangeOrderId: orderId,
       updatedAt: new Date().toISOString(),
     };
 

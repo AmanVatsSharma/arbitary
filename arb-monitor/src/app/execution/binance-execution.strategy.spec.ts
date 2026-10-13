@@ -101,6 +101,7 @@ describe('BinanceExecutionStrategy', () => {
     expect(order.symbol).toBe('BTCUSDT');
     expect(order.avgFillPrice).toBeCloseTo(60250, 6);
     expect(fill?.price).toBeCloseTo(60250, 6);
+    expect(order.exchangeOrderId).toBe('7');
   });
 
   it('does not report a fill when nothing executed', async () => {

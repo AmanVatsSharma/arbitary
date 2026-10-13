@@ -44,6 +44,8 @@ export interface Order {
   route?: string;
   /** Exact Binance spot symbol this order trades (e.g. BTCUSDT). */
   symbol?: string;
+  /** The exchange's own id for the order (ours is `id`): what a cancel, a lookup and the exchange's own history use. */
+  exchangeOrderId?: string;
 }
 
 export interface Fill {

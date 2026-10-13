@@ -93,6 +93,7 @@ describe('KucoinVenue.execute', () => {
     expect(res.order.filledSize).toBeCloseTo(0.002, 9);
     expect(res.order.avgFillPrice).toBeCloseTo(60000, 6);
     expect(res.fill).toMatchObject({ orderId: 'K1', exchange: 'kucoin', side: 'buy', fee: 0.12, feeAsset: 'USDT' });
+    expect(res.order.exchangeOrderId).toBe('K1');
   });
 
   it('places a limit sell with price on the exchange step, good-till-cancelled, and reports it open', async () => {

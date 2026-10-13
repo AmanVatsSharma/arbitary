@@ -129,6 +129,8 @@ export class BinanceExecutionStrategy implements ExecutionStrategy, ExchangeVenu
       status: this.mapStatus(binanceStatus),
       filledSize: filledQty,
       avgFillPrice,
+      // Binance answers with its own number; when it did not, `orderId` is our id and is not offered as the exchange's.
+      ...(orderId !== order.id ? { exchangeOrderId: orderId } : {}),
       updatedAt: new Date().toISOString(),
     };
 

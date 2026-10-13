@@ -3,7 +3,7 @@ import {
   ServiceUnavailableException, UnprocessableEntityException,
 } from '@nestjs/common';
 import type {
-  ExchangeType, ExecutionResult, Order, OrderSide, OrderType, PairLeg, PairResult,
+  ExchangeType, ExecutionResult, Order, OrderSide, OrderSource, OrderType, PairLeg, PairResult,
 } from '@arb-monitor/shared-types';
 import { appConfig } from '../config';
 import { DatabaseService, DatabaseUnavailableError } from '../database/database.service';
@@ -29,6 +29,15 @@ export interface PlaceOrderParams {
 
 export interface RequestContext {
   ip?: string | null;
+  /** Set by the auto-trader, so its orders are told apart in the history. Anything else is a person at the ticket. */
+  source?: 'trader';
+}
+
+/** What the order history records about where an order came from. */
+interface OrderLink {
+  source: OrderSource;
+  /** The pair this order is a leg of (or the closing order of), when it is one. */
+  pairId?: string;
 }
 
 /** An order that has passed every check and has not been sent yet. */
@@ -39,6 +48,7 @@ interface Prepared {
   guard: GuardResult;
   order: Order;
   ip: string | null;
+  link: OrderLink;
 }
 
 interface LegAttempt {
@@ -111,7 +121,7 @@ export class ExecutionService implements OnModuleInit {
   }
 
   /** Everything that can refuse an order, in order, without sending anything. */
-  private async prepare(params: PlaceOrderParams, ctx: RequestContext, pendingUsd = 0): Promise<Prepared> {
+  private async prepare(params: PlaceOrderParams, ctx: RequestContext, pendingUsd = 0, link: OrderLink = { source: 'manual' }): Promise<Prepared> {
     const ip = ctx.ip ?? null;
 
     let req;
@@ -190,12 +200,12 @@ export class ExecutionService implements OnModuleInit {
       updatedAt: now,
       fills: [],
     };
-    return { req, venue, label, guard, order, ip };
+    return { req, venue, label, guard, order, ip, link };
   }
 
   /** Sends a prepared order, then persists and audits it. A failure is classified exactly as before. */
   private async send(p: Prepared): Promise<ExecutionResult> {
-    const { req, venue, label, guard, order, ip } = p;
+    const { req, venue, label, guard, order, ip, link } = p;
     this.orders.set(order.id, order);
 
     try {
@@ -215,6 +225,9 @@ export class ExecutionService implements OnModuleInit {
         filledSize: result.order.filledSize,
         avgFillPrice: result.order.avgFillPrice,
         notionalUsd: guard.notionalUsd ?? undefined,
+        exchangeOrderId: result.order.exchangeOrderId ?? result.fill?.orderId,
+        source: link.source,
+        pairId: link.pairId,
       });
 
       if (result.fill) {
@@ -257,6 +270,7 @@ export class ExecutionService implements OnModuleInit {
         status: definitive ? 'failed' : 'unknown',
         requestedSize: order.requestedSize, filledSize: order.filledSize,
         notionalUsd: definitive ? undefined : guard.notionalUsd ?? undefined,
+        reason: order.reason, source: link.source, pairId: link.pairId,
       });
       await this.audit.record({
         ip, action: 'order.place', outcome: 'error',
@@ -310,8 +324,10 @@ export class ExecutionService implements OnModuleInit {
 
     // Phase one: nothing is sent until every check on both legs has passed.
     const leg = (exchange: ExchangeType, side: 'buy' | 'sell') => ({ exchange, symbol: req.symbol, side, type: 'market' as const, size: req.size });
-    const buyP = await this.prepare(leg(req.buyExchange, 'buy'), ctx);
-    const sellP = await this.prepare(leg(req.sellExchange, 'sell'), ctx, buyP.guard.notionalUsd ?? 0);
+    // Both legs, and the closing order if one is needed, share one pair id so the history can add them up.
+    const link: OrderLink = { source: ctx.source === 'trader' ? 'trader' : 'pair', pairId: `pair_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` };
+    const buyP = await this.prepare(leg(req.buyExchange, 'buy'), ctx, 0, link);
+    const sellP = await this.prepare(leg(req.sellExchange, 'sell'), ctx, buyP.guard.notionalUsd ?? 0, link);
 
     const [buyBal, sellBal] = await Promise.all([this.balancesOf(buyP.venue), this.balancesOf(sellP.venue)]);
     if (!buyBal || !sellBal) {
@@ -369,7 +385,7 @@ export class ExecutionService implements OnModuleInit {
       const close = exposure.close;
       try {
         // The reverse order goes through the same checks as any other order, so it can be refused too.
-        const prep = await this.prepare({ exchange: close.exchange, symbol: req.symbol, side: close.side, type: 'market', size: close.size }, ctx);
+        const prep = await this.prepare({ exchange: close.exchange, symbol: req.symbol, side: close.side, type: 'market', size: close.size }, ctx, 0, link);
         const res = await this.send(prep);
         autoClose = { sent: true };
         const left = close.size - res.order.filledSize;
@@ -452,7 +468,11 @@ export class ExecutionService implements OnModuleInit {
     }
     const venue = this.connectedVenue(id);
     const result = symbol === undefined ? await venue.cancel(orderId) : await venue.cancel(orderId, symbol);
-    if (result) this.wsGateway.broadcastOrder(result);
+    if (result) {
+      this.wsGateway.broadcastOrder(result);
+      // The id here is the exchange's own: the ledger row that holds it was an open order and is now cancelled.
+      await this.db.markOrderCancelled(id, orderId).catch(() => 0);
+    }
     await this.audit.record({
       ip, action: 'order.cancel', outcome: result ? 'ok' : 'error', detail: { orderId, exchange: id, symbol },
     });

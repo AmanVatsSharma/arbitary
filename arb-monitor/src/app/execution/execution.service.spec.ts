@@ -42,6 +42,7 @@ function setup(over: {
     saveFill: jest.fn(async (_fill: unknown) => undefined),
     loadFills: jest.fn(async () => []),
     openOrderSymbols: jest.fn(async (_exchange: string) => [] as string[]),
+    markOrderCancelled: jest.fn(async (_exchange: string, _id: string) => 1),
     ...over.db,
   };
   const guardrails = {
@@ -144,6 +145,34 @@ describe('ExecutionService.placeOrder', () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'order.place', outcome: 'ok', ip: '203.0.113.9' }));
   });
 
+  it('stores the exchange\'s own order id, and that the order was typed by hand', async () => {
+    const execute = jest.fn(async (order: any) => ({ order: { ...order, status: 'submitted', filledSize: 0, fills: [], exchangeOrderId: 'EX-77' }, fill: undefined }));
+    const { service, db } = setup({ strategy: { execute } });
+    await service.placeOrder({ ...valid, type: 'limit', price: 59000 });
+    expect(db.saveOrder).toHaveBeenCalledWith(expect.objectContaining({ exchangeOrderId: 'EX-77', source: 'manual', status: 'submitted' }));
+    expect((db.saveOrder.mock.calls[0][0] as any).pairId).toBeUndefined();
+  });
+
+  it('falls back to the fill\'s order id when the adapter did not name the exchange order', async () => {
+    const execute = jest.fn(async (order: any) => ({
+      order: { ...order, status: 'filled', filledSize: order.size, avgFillPrice: 60000, fills: [] },
+      fill: { id: 'f1', orderId: 'EX-FILL', exchange: 'binance', side: 'buy', price: 60000, size: order.size, fee: 0, feeAsset: 'USDT', timestamp: 't' },
+    }));
+    const { service, db } = setup({ strategy: { execute } });
+    await service.placeOrder(valid);
+    expect(db.saveOrder).toHaveBeenCalledWith(expect.objectContaining({ exchangeOrderId: 'EX-FILL' }));
+  });
+
+  it('stores why a failed order failed, and that an unconfirmed one was not confirmed', async () => {
+    const refused = setup({ strategy: { execute: jest.fn().mockRejectedValue(new Error('Binance POST /api/v3/order -> HTTP 400: {"code":-1013}')) } });
+    await expect(refused.service.placeOrder(valid)).rejects.toBeInstanceOf(BadGatewayException);
+    expect((refused.db.saveOrder.mock.calls[0][0] as any).reason).toMatch(/HTTP 400/);
+    expect(refused.db.saveOrder).toHaveBeenCalledWith(expect.objectContaining({ source: 'manual' }));
+    const unsure = setup({ strategy: { execute: jest.fn().mockRejectedValue(new Error('fetch failed')) } });
+    await expect(unsure.service.placeOrder(valid)).rejects.toThrow();
+    expect((unsure.db.saveOrder.mock.calls[0][0] as any).reason).toMatch(/Not confirmed by Binance/);
+  });
+
   it('records a definitive Binance rejection as failed without counting it, and returns 502', async () => {
     const execute = jest.fn().mockRejectedValue(new Error('Binance POST /api/v3/order → HTTP 400: {"code":-1013}'));
     const { service, db, audit } = setup({ strategy: { execute } });
@@ -188,6 +217,16 @@ describe('ExecutionService read/cancel paths', () => {
   it.each(['getAccountBalance', 'getOpenOrders', 'getRecentTrades'] as const)('%s returns 409 when not connected', async (method) => {
     const { service } = setup({ strategy: { isConfigured: false } });
     await expect((service as any)[method]()).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('marks the order cancelled in the ledger, found by the exchange id, once the exchange has cancelled it', async () => {
+    const cancelled = { id: '77', exchange: 'binance', status: 'cancelled' };
+    const done = setup({ strategy: { cancel: jest.fn(async () => cancelled) } });
+    await done.service.cancelOrder('77', {}, 'binance', 'BTCUSDT');
+    expect(done.db.markOrderCancelled).toHaveBeenCalledWith('binance', '77');
+    const refused = setup({ strategy: { cancel: jest.fn(async () => null) } });
+    await refused.service.cancelOrder('77');
+    expect(refused.db.markOrderCancelled).not.toHaveBeenCalled();
   });
 
   it('cancel returns 409 when not connected and audits otherwise', async () => {

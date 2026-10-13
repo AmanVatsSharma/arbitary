@@ -153,6 +153,7 @@ describe('TraderService: live', () => {
     expect(input).toMatchObject({ symbol: 'XYZUSDT', buyExchange: 'kucoin', sellExchange: 'mexc', ifOneLegFails: 'auto_close' });
     expect(input.size).toBeCloseTo(5, 6);
     expect(input.acceptNegativeEdge).not.toBe(true);
+    expect(execution.placePair.mock.calls[0][1]).toEqual({ ip: null, source: 'trader' }); // so the history can tell its orders from typed ones
     expect(saved[0]).toMatchObject({ mode: 'live', status: 'filled_both', buyOrderId: 'b1', sellOrderId: 's1' });
     expect(saved[0].realizedProfitUsd).toBeCloseTo(5 * (100.54 * 0.9995 - 100 * 1.001), 9);
     expect(saved[0].latencyMs).not.toBeNull();

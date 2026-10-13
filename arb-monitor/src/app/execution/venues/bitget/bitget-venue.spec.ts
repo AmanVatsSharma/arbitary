@@ -112,6 +112,7 @@ describe('BitgetVenue.execute', () => {
     expect(res.order.avgFillPrice).toBe(83600);
     expect(res.order.filledSize).toBe(0.00006);
     expect(res.fill).toMatchObject({ orderId: 'O1', exchange: 'bitget', side: 'sell', size: 0.00006, price: 83600, fee: 0.005016, feeAsset: 'USDT' });
+    expect(res.order.exchangeOrderId).toBe('O1');
   });
 
   it('places a market BUY as an immediate-or-cancel limit order at a capped price, because Bitget sizes a market buy in USDT, not in coins', async () => {

@@ -38,7 +38,7 @@ function setup(over: { okx?: Record<string, unknown>; binance?: Record<string, u
   const kucoin = venue('kucoin');
   const registry = new VenueRegistry([binance as never, okx as never, kucoin as never], ['binance', 'okx', 'kucoin']);
   const gateway = { broadcastOrder: jest.fn(), broadcastFill: jest.fn() };
-  const db = { isReady: false, saveOrder: jest.fn(async (_o: unknown) => undefined), saveFill: jest.fn(async (_f: unknown) => undefined), loadFills: jest.fn(async () => []) };
+  const db = { isReady: false, saveOrder: jest.fn(async (_o: unknown) => undefined), saveFill: jest.fn(async (_f: unknown) => undefined), loadFills: jest.fn(async () => []), markOrderCancelled: jest.fn(async () => 0) };
   const prices = over.prices ?? PRICES;
   const guardrails = {
     check: jest.fn(async (input: any) => ({ allowed: true, violations: [], notionalUsd: input.size * 60_000 })),
@@ -70,6 +70,24 @@ describe('ExecutionService.placePair: both legs go through', () => {
         detail: expect.objectContaining({ buyExchange: 'okx', sellExchange: 'binance', outcome: 'filled_both', policy: 'show' }),
       }),
     );
+  });
+
+  it('stores both legs under one pair id, as a pair placed from the ticket, or as the auto-trader\'s when it asked', async () => {
+    const manual = setup();
+    await manual.service.placePair(req);
+    const [a, b] = manual.db.saveOrder.mock.calls.map((c) => c[0] as any);
+    expect(a.pairId).toMatch(/^pair_/);
+    expect(b.pairId).toBe(a.pairId);
+    expect([a.source, b.source]).toEqual(['pair', 'pair']);
+    expect(new Set([a.side, b.side])).toEqual(new Set(['buy', 'sell']));
+
+    const auto = setup();
+    await auto.service.placePair(req, { ip: null, source: 'trader' });
+    expect(auto.db.saveOrder.mock.calls.map((c) => (c[0] as any).source)).toEqual(['trader', 'trader']);
+
+    const another = setup();
+    await another.service.placePair(req);
+    expect((another.db.saveOrder.mock.calls[0][0] as any).pairId).not.toBe(a.pairId);
   });
 
   it('checks each leg against the guardrails, the second counting the first toward the daily limit', async () => {
@@ -175,6 +193,15 @@ describe('ExecutionService.placePair: when one leg does not fill', () => {
     expect(r.autoClose).toEqual({ sent: true });
     expect(r.outcome).toBe('none');
     expect(r.exposure).toBeUndefined();
+  });
+
+  it('auto_close: the closing order is stored under the same pair id, so the pair\'s result includes it', async () => {
+    const { service, db } = setup({ binance: sellRefused() });
+    await service.placePair({ ...req, ifOneLegFails: 'auto_close' });
+    const saved = db.saveOrder.mock.calls.map((c) => c[0] as any);
+    expect(saved).toHaveLength(3); // buy filled, sell failed, closing sell filled
+    expect(new Set(saved.map((o) => o.pairId)).size).toBe(1);
+    expect(saved[0].pairId).toMatch(/^pair_/);
   });
 
   it('auto_close: if the reverse order fails, stays exposed and says so', async () => {

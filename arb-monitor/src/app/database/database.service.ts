@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { LedgerFillRow, LedgerOrderRow } from '../history/summary';
 import { Pool, PoolClient } from 'pg';
 
 /** Thrown by strict queries when Postgres is unavailable. Callers must fail closed. */
@@ -26,6 +27,42 @@ const HISTORY_TABLES = {
     arb_shadow: { column: 'closed_at', label: 'Gaps the scanner saw' },
     arb_bot_trades: { column: 'at', label: 'Auto-trader trades' },
 } as const;
+
+const STATUS_GROUPS: Record<'filled' | 'open' | 'cancelled' | 'failed' | 'unconfirmed', string[]> = {
+    filled: ['filled'],
+    open: ['pending', 'submitted', 'open', 'partially_filled'],
+    cancelled: ['cancelled'],
+    failed: ['failed'],
+    unconfirmed: ['unknown'],
+};
+
+const LEDGER_COLUMNS =
+    'id, exchange, symbol, side, type, size, price, status, filled_size, avg_fill_price, notional_usd, created_at, updated_at, exchange_order_id, reason, source, pair_id';
+
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+const textOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+
+function toLedgerOrder(r: Record<string, unknown>): LedgerOrderRow {
+    return {
+        id: String(r.id),
+        exchange: r.exchange as LedgerOrderRow['exchange'],
+        symbol: textOrNull(r.symbol),
+        side: r.side === 'sell' ? 'sell' : 'buy',
+        type: r.type === 'limit' ? 'limit' : 'market',
+        size: Number(r.size),
+        price: numOrNull(r.price),
+        status: r.status as LedgerOrderRow['status'],
+        filledSize: Number(r.filled_size ?? 0),
+        avgFillPrice: numOrNull(r.avg_fill_price),
+        notionalUsd: numOrNull(r.notional_usd),
+        createdAt: new Date(r.created_at as string).getTime(),
+        updatedAt: new Date(r.updated_at as string).getTime(),
+        exchangeOrderId: textOrNull(r.exchange_order_id),
+        reason: textOrNull(r.reason),
+        source: textOrNull(r.source),
+        pairId: textOrNull(r.pair_id),
+    };
+}
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -117,6 +154,14 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       CREATE INDEX IF NOT EXISTS arb_orders_time_idx  ON arb_orders (created_at DESC);
 
       ALTER TABLE arb_orders ADD COLUMN IF NOT EXISTS notional_usd NUMERIC;
+      -- Order history: the exchange's own id (to cancel and to look an order up), why an order failed, where it came
+      -- from (manual, pair, trader) and the pair it belongs to. All nullable: older rows simply have none.
+      ALTER TABLE arb_orders ADD COLUMN IF NOT EXISTS exchange_order_id TEXT;
+      ALTER TABLE arb_orders ADD COLUMN IF NOT EXISTS reason TEXT;
+      ALTER TABLE arb_orders ADD COLUMN IF NOT EXISTS source TEXT;
+      ALTER TABLE arb_orders ADD COLUMN IF NOT EXISTS pair_id TEXT;
+      CREATE INDEX IF NOT EXISTS arb_orders_exchange_order_idx ON arb_orders (exchange, exchange_order_id);
+      CREATE INDEX IF NOT EXISTS arb_orders_pair_idx ON arb_orders (pair_id);
 
       CREATE TABLE IF NOT EXISTS arb_credentials (
         exchange        TEXT PRIMARY KEY,
@@ -399,16 +444,29 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         avgFillPrice?: number;
         /** USD value of the order, used by the daily limit. */
         notionalUsd?: number;
+        /** The exchange's own id for the order. */
+        exchangeOrderId?: string;
+        /** Why it failed or was not confirmed. */
+        reason?: string;
+        /** manual (the order ticket), pair (the two-leg ticket) or trader (the auto-trader). */
+        source?: string;
+        /** The pair the order is a leg of, when it is one. */
+        pairId?: string;
     }): Promise<void> {
         await this.query(
             `INSERT INTO arb_orders
-         (id, exchange, symbol, side, type, size, price, status, requested_size, filled_size, avg_fill_price, notional_usd)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+         (id, exchange, symbol, side, type, size, price, status, requested_size, filled_size, avg_fill_price, notional_usd,
+          exchange_order_id, reason, source, pair_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        ON CONFLICT (id) DO UPDATE SET
          status = EXCLUDED.status,
          filled_size = EXCLUDED.filled_size,
          avg_fill_price = EXCLUDED.avg_fill_price,
          notional_usd = COALESCE(EXCLUDED.notional_usd, arb_orders.notional_usd),
+         exchange_order_id = COALESCE(EXCLUDED.exchange_order_id, arb_orders.exchange_order_id),
+         reason = COALESCE(EXCLUDED.reason, arb_orders.reason),
+         source = COALESCE(EXCLUDED.source, arb_orders.source),
+         pair_id = COALESCE(EXCLUDED.pair_id, arb_orders.pair_id),
          updated_at = now()`,
             [
                 order.id,
@@ -423,6 +481,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 order.filledSize ?? 0,
                 order.avgFillPrice ?? null,
                 order.notionalUsd ?? null,
+                order.exchangeOrderId ?? null,
+                order.reason ?? null,
+                order.source ?? null,
+                order.pairId ?? null,
             ],
         );
     }
@@ -510,11 +572,17 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         return res?.rows ?? [];
     }
 
-    /** Total notional accepted since `since` (failed orders excluded). Throws when the DB is down. */
+    /**
+     * Total notional accepted since `since`. Failed orders are excluded, and so are orders that were cancelled without
+     * filling (they used none of the limit); an order that is open, unconfirmed or partly filled still counts in full.
+     * Throws when the DB is down.
+     */
     async dailyNotionalSince(since: Date): Promise<number> {
         const res = await this.queryStrict(
             `SELECT COALESCE(SUM(notional_usd), 0) AS total
-         FROM arb_orders WHERE created_at >= $1 AND status <> 'failed'`,
+         FROM arb_orders
+        WHERE created_at >= $1 AND status <> 'failed'
+          AND NOT (status = 'cancelled' AND COALESCE(filled_size, 0) = 0)`,
             [since],
         );
         return Number(res.rows[0]?.total ?? 0);
@@ -535,6 +603,100 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             [exchange, String(days)],
         );
         return (res?.rows ?? []).map((r) => String(r.symbol));
+    }
+
+    // ------------------------------------------------------------------ //
+    // Order history (the ledger as the history page reads it)            //
+    // ------------------------------------------------------------------ //
+
+    /** One page of orders in a time range, newest first, and how many orders match in all. Throws when the DB is down. */
+    async queryLedgerOrders(q: {
+        fromMs: number;
+        toMs: number;
+        exchange?: string;
+        statusGroup?: 'filled' | 'open' | 'cancelled' | 'failed' | 'unconfirmed' | 'all';
+        side?: 'buy' | 'sell';
+        symbol?: string;
+        source?: string;
+        limit: number;
+        offset: number;
+    }): Promise<{ rows: LedgerOrderRow[]; total: number }> {
+        const params: unknown[] = [new Date(q.fromMs), new Date(q.toMs)];
+        const where = ['created_at >= $1 AND created_at < $2'];
+        const add = (sql: string, value: unknown) => {
+            params.push(value);
+            where.push(sql.replace('?', `$${params.length}`));
+        };
+        if (q.exchange) add('exchange = ?', q.exchange);
+        if (q.side) add('side = ?', q.side);
+        if (q.source) add('source = ?', q.source);
+        if (q.symbol) add("symbol ILIKE '%' || ? || '%'", q.symbol);
+        if (q.statusGroup && q.statusGroup !== 'all') add('status = ANY(?)', STATUS_GROUPS[q.statusGroup]);
+        const clause = where.join(' AND ');
+        const count = await this.queryStrict(`SELECT COUNT(*)::int AS n FROM arb_orders WHERE ${clause}`, params);
+        const page = await this.queryStrict(
+            `SELECT ${LEDGER_COLUMNS} FROM arb_orders WHERE ${clause} ORDER BY created_at DESC, id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+            [...params, q.limit, q.offset],
+        );
+        return { rows: page.rows.map(toLedgerOrder), total: Number(count.rows[0]?.n ?? 0) };
+    }
+
+    /** Every order of every pair that has an order in the range (a closing order may come later). Throws when the DB is down. */
+    async queryPairOrders(fromMs: number, toMs: number): Promise<LedgerOrderRow[]> {
+        const res = await this.queryStrict(
+            `SELECT ${LEDGER_COLUMNS} FROM arb_orders
+              WHERE pair_id IN (SELECT pair_id FROM arb_orders WHERE pair_id IS NOT NULL AND created_at >= $1 AND created_at < $2)
+              ORDER BY created_at ASC, id ASC`,
+            [new Date(fromMs), new Date(toMs)],
+        );
+        return res.rows.map(toLedgerOrder);
+    }
+
+    /** The fills of the given orders. Empty (and no query) for no ids, and empty when the DB is unavailable. */
+    async loadLedgerFills(orderIds: string[]): Promise<LedgerFillRow[]> {
+        if (orderIds.length === 0) return [];
+        const res = await this.query(
+            `SELECT id, order_id, filled_at, price, size, fee, fee_asset FROM arb_fills WHERE order_id = ANY($1) ORDER BY filled_at ASC`,
+            [orderIds],
+        );
+        return (res?.rows ?? []).map((r) => ({
+            id: String(r.id),
+            orderId: String(r.order_id),
+            filledAt: new Date(r.filled_at).getTime(),
+            price: Number(r.price),
+            size: Number(r.size),
+            fee: Number(r.fee ?? 0),
+            feeAsset: r.fee_asset === null || r.fee_asset === undefined ? null : String(r.fee_asset),
+        }));
+    }
+
+    /** Orders placed since `sinceMs` that may still be working or were never confirmed, newest first. Empty when the DB is unavailable. */
+    async openLedgerOrders(sinceMs: number, limit: number): Promise<LedgerOrderRow[]> {
+        const res = await this.query(
+            `SELECT ${LEDGER_COLUMNS} FROM arb_orders
+              WHERE created_at >= $1 AND status IN ('pending','submitted','open','partially_filled','unknown')
+              ORDER BY created_at DESC LIMIT $2`,
+            [new Date(sinceMs), limit],
+        );
+        return (res?.rows ?? []).map(toLedgerOrder);
+    }
+
+    /** Records what the exchange says about an order now. Does nothing when the DB is unavailable. */
+    async updateLedgerOrder(id: string, u: { status: string; filledSize: number; avgFillPrice?: number }): Promise<void> {
+        await this.query(
+            `UPDATE arb_orders SET status = $2, filled_size = $3, avg_fill_price = COALESCE($4, avg_fill_price), updated_at = now() WHERE id = $1`,
+            [id, u.status, u.filledSize, u.avgFillPrice ?? null],
+        );
+    }
+
+    /** Marks a still-open order cancelled, found by the exchange's own id; returns how many rows changed (0 when unknown or the DB is unavailable). */
+    async markOrderCancelled(exchange: string, exchangeOrderId: string): Promise<number> {
+        const res = await this.query(
+            `UPDATE arb_orders SET status = 'cancelled', updated_at = now()
+              WHERE exchange = $1 AND exchange_order_id = $2 AND status IN ('pending','submitted','open','partially_filled','unknown')`,
+            [exchange, exchangeOrderId],
+        );
+        return res?.rowCount ?? 0;
     }
 
     /** Honest order counts straight from the ledger. */

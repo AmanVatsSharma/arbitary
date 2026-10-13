@@ -324,7 +324,7 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
       try {
         result = await this.execution.placePair(
           { symbol: opp.symbol, size: round8(d.qty), buyExchange: opp.buyExchange, sellExchange: opp.sellExchange, ifOneLegFails: 'auto_close' },
-          { ip: null },
+          { ip: null, source: 'trader' },
         );
       } catch (err) {
         failure = messageOf(err);

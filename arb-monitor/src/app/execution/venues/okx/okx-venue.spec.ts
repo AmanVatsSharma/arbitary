@@ -92,6 +92,7 @@ describe('OkxVenue.execute', () => {
     expect(res.order.exchange).toBe('okx');
     expect(res.order.avgFillPrice).toBe(60000);
     expect(res.fill).toMatchObject({ orderId: 'O1', exchange: 'okx', side: 'buy', size: 0.002, fee: 0.12, feeAsset: 'USDT' });
+    expect(res.order.exchangeOrderId).toBe('O1');
   });
 
   it('places a limit sell with price on the tick size and no target currency', async () => {

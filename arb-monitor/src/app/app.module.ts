@@ -17,6 +17,7 @@ import { InstrumentsModule } from './instruments/instruments.module';
 import { MarketDataModule } from './marketdata/marketdata.module';
 import { ScannerModule } from './scanner/scanner.module';
 import { TraderModule } from './trader/trader.module';
+import { HistoryModule } from './history/history.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { TraderModule } from './trader/trader.module';
     MarketDataModule,
     ScannerModule,
     TraderModule,
+    HistoryModule,
   ],
 })
 export class AppModule { }

@@ -215,6 +215,7 @@ export class MexcVenue implements ExchangeVenue {
       status: state ? mapStatus(state.status, filledQty) : 'submitted',
       filledSize: filledQty,
       avgFillPrice: filledQty > 0 ? avg : undefined,
+      exchangeOrderId,
       updatedAt: new Date().toISOString(),
     };
 

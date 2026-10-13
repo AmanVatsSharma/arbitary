@@ -7,3 +7,4 @@ export * from './lib/instrument-types';
 export * from './lib/market-types';
 export * from './lib/scanner-types';
 export * from './lib/trader-types';
+export * from './lib/history-types';

@@ -95,6 +95,7 @@ describe('MexcVenue.execute', () => {
     expect(res.order.filledSize).toBeCloseTo(0.002001, 9);
     expect(res.order.avgFillPrice).toBeCloseTo(120.06 / 0.002001, 6);
     expect(res.fill).toMatchObject({ orderId: 'M1', exchange: 'mexc', side: 'buy', fee: 0.06, feeAsset: 'USDT' });
+    expect(res.order.exchangeOrderId).toBe('M1'); // the exchange's id, kept so the order can be cancelled and found again
   });
 
   it('places a limit sell with the price rounded to the symbol precision', async () => {
