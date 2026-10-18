@@ -86,13 +86,20 @@ export class MarketDataService {
     });
   }
 
-  depth(p: { exchange: ExchangeType; symbol: string; levels: number }): Promise<DepthSnapshot> {
+  /** `fresh` skips the cache read (the answer still refreshes the cache and still counts against the exchange's budget). */
+  depth(p: { exchange: ExchangeType; symbol: string; levels: number; fresh?: boolean }): Promise<DepthSnapshot> {
     const key = `d|${p.exchange}|${p.symbol}|${p.levels}`;
-    return this.serve(key, TTL.depth, p.exchange, async () => {
-      const body = await this.get(p.exchange, depthUrl(p.exchange, p.symbol, p.levels));
-      const book = PARSE_DEPTH[p.exchange](body);
-      return { exchange: p.exchange, symbol: p.symbol, bids: book.bids.slice(0, p.levels), asks: book.asks.slice(0, p.levels), stale: false, at: this.opts.now() };
-    });
+    return this.serve(
+      key,
+      TTL.depth,
+      p.exchange,
+      async () => {
+        const body = await this.get(p.exchange, depthUrl(p.exchange, p.symbol, p.levels));
+        const book = PARSE_DEPTH[p.exchange](body);
+        return { exchange: p.exchange, symbol: p.symbol, bids: book.bids.slice(0, p.levels), asks: book.asks.slice(0, p.levels), stale: false, at: this.opts.now() };
+      },
+      p.fresh === true,
+    );
   }
 
   trades(p: { exchange: ExchangeType; symbol: string; limit: number }): Promise<TradeTape> {
@@ -115,11 +122,12 @@ export class MarketDataService {
     ttlMs: number,
     exchange: ExchangeType,
     load: () => Promise<T>,
+    fresh = false,
   ): Promise<T> {
     if (!this.opts.enabled) throw new MarketDataDisabledError();
     const now = this.opts.now();
     const hit = this.cache.get(key);
-    if (hit && now < hit.expires) return this.copy(hit.value as T, false);
+    if (!fresh && hit && now < hit.expires) return this.copy(hit.value as T, false);
 
     const usable = hit && now - hit.value.at <= this.opts.staleServeMs ? (hit.value as T) : null;
     // Whoever shares a call that fails gets what its owner would: the recent stale copy, or the typed error.
@@ -128,7 +136,9 @@ export class MarketDataService {
       throw new MarketDataUnavailableError(String((err as Error)?.message ?? err));
     };
 
-    const running = this.inflight.get(key);
+    // A call already in the air was started before this caller asked, so a fresh read must not share it.
+    const flightKey = fresh ? `${key}|fresh` : key;
+    const running = this.inflight.get(flightKey);
     if (running) {
       try {
         return this.copy((await running) as T, false);
@@ -143,7 +153,7 @@ export class MarketDataService {
     }
 
     const call = load();
-    this.inflight.set(key, call);
+    this.inflight.set(flightKey, call);
     try {
       const value = await call;
       this.remember(key, value, now + ttlMs);
@@ -155,7 +165,7 @@ export class MarketDataService {
       this.lastError.set(exchange, message);
       return failed(err);
     } finally {
-      this.inflight.delete(key);
+      this.inflight.delete(flightKey);
     }
   }
 

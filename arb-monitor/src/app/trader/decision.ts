@@ -6,6 +6,9 @@ type Level = [number, number];
 /** However high the setting is, one trade never buys more than this (USDT). */
 export const LIVE_HARD_CAP_USD = 1000;
 
+/** The guardrail checks each leg at its own reference price, which can differ a little from the book: keep this much room under the limit. */
+export const LIMIT_MARGIN = 0.995;
+
 export interface DecisionContext {
   now: number;
   settings: TraderSettings;
@@ -17,10 +20,15 @@ export interface DecisionContext {
   tradesLastHour: number;
   /** Realised result so far today (UTC day), negative when losing. */
   realizedTodayUsd: number;
-  /** Live only: what the two accounts can fund (USDT on the buy side, coins on the sell side); null when unknown or not needed. */
+  /** What the two accounts can fund (USDT on the buy side, coins on the sell side): the real balances, in a dry run with the simulated fills applied. Null only when not checked (unit tests). */
   funding: { usdtFree: number; baseFree: number } | null;
-  /** Both exchanges can place orders now (enabled and connected). Always true in a dry run. */
+  /** Both exchanges can place orders now (enabled and connected), in a dry run too: a route live could not trade is not simulated either. */
   venuesReady: boolean;
+  /**
+   * The most one leg may be worth (USDT) under the order limits: the per-order limit, and half of what is left of
+   * today's budget, because a pair spends it on both legs. Null when not applied (unit tests).
+   */
+  legLimitUsd: number | null;
 }
 
 export type Decision =
@@ -53,6 +61,12 @@ export function decide(opp: ScanOpportunity, books: { asks: Level[]; bids: Level
   if (ctx.funding) {
     cap = Math.min(cap, ctx.funding.usdtFree / (1 + fb / 10_000), ctx.funding.baseFree * opp.buyAsk);
     if (!(cap >= 1)) return skip('not_fundable');
+  }
+  if (ctx.legLimitUsd !== null) {
+    // The buy leg is checked at the ask and the sell leg at the bid; size the buy so that the dearer of the two still fits.
+    const dearer = Math.max(opp.buyAsk, opp.sellBid);
+    cap = Math.min(cap, ctx.legLimitUsd * (opp.buyAsk / dearer) * LIMIT_MARGIN);
+    if (!(cap >= 1)) return skip('order_limit');
   }
 
   const sizing = sizeFromBooks(books.asks, books.bids, fb, fs, cap, ctx.now);

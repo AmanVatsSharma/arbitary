@@ -172,6 +172,47 @@ describe('MarketDataService depth and trades', () => {
     await svc.trades({ exchange: 'binance', symbol: 'ETHUSDT', limit: 50 });
     expect(net.fn).toHaveBeenCalledTimes(4); // 1.6 s: expired
   });
+
+  it('reads past a fresh cache entry when asked for a fresh book, and refreshes the cache with it', async () => {
+    const { svc, net } = make();
+    const book = { exchange: 'binance' as const, symbol: 'ETHUSDT', levels: 20 };
+    await svc.depth(book);
+    expect(net.fn).toHaveBeenCalledTimes(1);
+    await svc.depth(book);
+    expect(net.fn).toHaveBeenCalledTimes(1); // an ordinary read is served from the cache
+    const fresh = await svc.depth({ ...book, fresh: true });
+    expect(net.fn).toHaveBeenCalledTimes(2); // a fresh read goes to the exchange although the cache is still valid
+    expect(fresh.stale).toBe(false);
+    await svc.depth(book);
+    expect(net.fn).toHaveBeenCalledTimes(2); // and what it brought is now the cached copy
+  });
+
+  it('does not share a fresh read with a call that was already in the air, because that one started earlier', async () => {
+    const { svc, net } = make();
+    net.state.delayMs = 20;
+    const book = { exchange: 'binance' as const, symbol: 'ETHUSDT', levels: 20 };
+    await Promise.all([svc.depth(book), svc.depth({ ...book, fresh: true })]);
+    expect(net.fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('still serves a stale copy for a fresh read when the exchange fails, and marks it stale so the caller can refuse it', async () => {
+    const { svc, clock, net } = make();
+    const book = { exchange: 'binance' as const, symbol: 'ETHUSDT', levels: 20 };
+    await svc.depth(book);
+    clock.t += 2_000;
+    net.state.fail = true;
+    const served = await svc.depth({ ...book, fresh: true });
+    expect(served.stale).toBe(true);
+  });
+
+  it('still counts a fresh read against the exchange budget: over it, the cached copy comes back marked stale', async () => {
+    const { svc, net } = make({ callsPerSecond: 1 });
+    const book = { exchange: 'binance' as const, symbol: 'ETHUSDT', levels: 20 };
+    await svc.depth(book);
+    const served = await svc.depth({ ...book, fresh: true }); // one call a second, and it was used
+    expect(served.stale).toBe(true); // the caller can see this is not a fresh book and refuse it
+    expect(net.fn).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('MarketDataService when the exchange fails', () => {

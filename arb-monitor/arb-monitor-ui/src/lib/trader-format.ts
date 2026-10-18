@@ -5,7 +5,8 @@ export const modeLabel = (m: TraderMode): string => ({ off: 'Off', dry_run: 'Dry
 export const modeDescription = (m: TraderMode): string =>
   ({
     off: 'Nothing is being traded or recorded. The scanner still looks for gaps.',
-    dry_run: 'Makes every decision live would, on fresh order books, and records what it would have made. No order is sent, so nothing can be lost.',
+    dry_run:
+      'Holds itself to everything live is held to: both exchanges connected and enabled, the coins and USDT really on the accounts (and used up as it trades), and your order limits. It waits the order delay, re-reads the order books and records what the two market orders would have made, losses included. No order is sent, so nothing can be lost.',
     live: 'Sends real orders to your exchanges through the same guarded two-leg path as the Trade page: your order limits, balance checks and audit log all apply.',
   })[m];
 
@@ -21,6 +22,7 @@ const SKIPS: Record<SkipReason, string> = {
   below_min_profit: 'The profit at that size is below your minimum',
   not_enabled: 'An exchange cannot place orders (not connected, or orders are switched off)',
   not_fundable: 'An account cannot fund the trade (no USDT to buy with, or none of the coin to sell)',
+  order_limit: 'Your order limits (per order or per day, set in Settings) leave no room for this trade',
   gap_already_traded: 'This gap was already traded; it must close and reopen first',
 };
 

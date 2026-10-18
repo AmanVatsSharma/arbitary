@@ -2,14 +2,19 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } f
 import type { ExchangeType, PairResult, ScanOpportunity, SkipReason, TraderCounters, TraderMode, TraderReadiness, TraderState, TraderSummary, TraderTrade } from '@arb-monitor/shared-types';
 import { AuditService } from '../settings/audit.service';
 import { DatabaseService } from '../database/database.service';
+import { dailyWindowStart } from '../execution/daily-window';
 import { ExecutionService } from '../execution/execution.service';
 import { VenueRegistry } from '../execution/venues/venue-registry';
+import { LatencyService } from '../latency-checker/latency.service';
 import { MarketDataService } from '../marketdata/marketdata.service';
 import { ScannerService } from '../scanner/scanner.service';
+import { LimitsService } from '../settings/limits.service';
 import { decide, type DecisionContext } from './decision';
 import { noteOf, realizedProfit, statusOf } from './pnl';
 import { countSince, haltReason, sumProfit, utcDayStart } from './risk';
 import { ArbitrageSettingsService } from './settings.service';
+import { describeSimulation, orderDelay, simulatePair } from './simulate';
+import { VirtualLedger } from './virtual-ledger';
 
 export const TRADER_OPTIONS = 'TRADER_OPTIONS';
 
@@ -18,6 +23,8 @@ export interface TraderOptions {
   intervalMs: number;
   /** AUTOTRADE_ENABLED=false switches the trader off for good on this server. */
   allowed: boolean;
+  /** Waits; replaced in tests so the simulated order delay does not slow them down. */
+  sleep: (ms: number) => Promise<void>;
 }
 
 /** Arming live trading needs at least two exchanges that can place orders. */
@@ -47,9 +54,12 @@ function messageOf(err: unknown): string {
 /**
  * The arbitrage auto-trader. Every couple of seconds, when it is on, it takes the scanner's best clean gaps, reads
  * both order books fresh, and decides (decision.ts) whether the gap still pays at the size the books allow.
- *  - `dry_run` records what it would have made and sends nothing.
  *  - `live` sends the pair through ExecutionService.placePair, the guarded two-leg path (limits, balances, rules,
  *    audit), with the automatic close if only one leg fills.
+ *  - `dry_run` sends nothing but is held to everything live is: both exchanges must be connected and enabled, the
+ *    accounts must be able to fund the trade (the real balances, with the simulated fills applied as they happen), the
+ *    order limits apply, and the result is not the forecast: it waits the order delay, re-reads both books and fills
+ *    the two market orders on them, so a gap that closed meanwhile is recorded as the loss it would have been.
  * It is off after every restart (live is never resumed), stops itself on a leftover position, repeated failures or the
  * day's loss limit (risk.ts), and AUTOTRADE_ENABLED=false switches it off for good.
  */
@@ -65,6 +75,8 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
   private lastDecision: TraderState['lastDecision'] = null;
   private readonly routes = new Map<string, { lastTradeAt: number; needsReset: boolean }>();
   private readonly balances = new Map<ExchangeType, { at: number; list: Balance[] | null }>();
+  private readonly ledger = new VirtualLedger();
+  private limitsWarned = false;
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
   private seq = 0;
@@ -78,9 +90,17 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
     private readonly settings: ArbitrageSettingsService,
     private readonly db: DatabaseService,
     private readonly audit: AuditService,
+    private readonly limits: LimitsService,
+    @Optional() private readonly latency?: LatencyService,
     @Optional() @Inject(TRADER_OPTIONS) options?: Partial<TraderOptions>,
   ) {
-    this.opts = { now: Date.now, intervalMs: 2000, allowed: process.env.AUTOTRADE_ENABLED?.toLowerCase() !== 'false', ...options };
+    this.opts = {
+      now: Date.now,
+      intervalMs: 2000,
+      allowed: process.env.AUTOTRADE_ENABLED?.toLowerCase() !== 'false',
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      ...options,
+    };
     this.startedAt = this.opts.now();
   }
 
@@ -126,6 +146,7 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
       if (was !== mode) this.counters = { considered: 0, traded: 0, skipped: {} };
       this.armedSince = this.opts.now();
       this.routes.clear();
+      this.ledger.reset(); // a dry run starts from the real balances every time it is armed
     } else {
       this.armedSince = null;
     }
@@ -219,11 +240,13 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
     const present = new Set(scan.items.map(keyOf));
     for (const [k, st] of this.routes) if (st.needsReset && !present.has(k)) st.needsReset = false;
 
+    // The order limits live is held to. Unreadable limits stop the pass: nothing is traded (the guardrail fails closed too).
+    const legLimitUsd = await this.legLimit(mode, now);
+    if (legLimitUsd === undefined) return;
+
     for (const opp of scan.items.slice(0, CANDIDATES_PER_TICK)) {
       this.counters.considered++;
       const route = this.routes.get(keyOf(opp));
-      const live = mode === 'live';
-      const venuesReady = live ? this.ready(opp.buyExchange) && this.ready(opp.sellExchange) : true;
       const ctx: DecisionContext = {
         now,
         settings: t,
@@ -233,7 +256,9 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
         tradesLastHour: countSince(this.history, now - HOUR_MS, mode),
         realizedTodayUsd: sumProfit(this.history, utcDayStart(now), mode),
         funding: null,
-        venuesReady,
+        // Both modes: a route live could not trade (no key, orders off, nothing to fund it) is not simulated either.
+        venuesReady: this.ready(opp.buyExchange) && this.ready(opp.sellExchange),
+        legLimitUsd,
       };
 
       // The cheap rules first: they do not need the order books.
@@ -242,14 +267,12 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
         this.skip(opp, cheap.reason, now);
         continue;
       }
-      if (live) {
-        const funding = await this.funding(opp.buyExchange, opp.sellExchange, opp.base);
-        if (!funding) {
-          this.skip(opp, 'not_fundable', now);
-          continue;
-        }
-        ctx.funding = funding;
+      const funding = await this.funding(opp.buyExchange, opp.sellExchange, opp.base, mode === 'dry_run');
+      if (!funding) {
+        this.skip(opp, 'not_fundable', now);
+        continue;
       }
+      ctx.funding = funding;
       const books = await this.books(opp);
       const d = decide(opp, books, ctx);
       if (d.action === 'skip') {
@@ -271,16 +294,46 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
     this.lastDecision = { at: now, symbol: opp.symbol, action: 'skip', reason };
   }
 
-  private async books(opp: ScanOpportunity): Promise<{ asks: [number, number][]; bids: [number, number][] } | null> {
+  /** `fresh` reads past the cache, and refuses a copy served because the exchange failed: an order would not have met that. */
+  private async books(opp: ScanOpportunity, fresh = false): Promise<{ asks: [number, number][]; bids: [number, number][] } | null> {
     try {
       const [buy, sell] = await Promise.all([
-        this.marketData.depth({ exchange: opp.buyExchange, symbol: opp.symbol, levels: BOOK_LEVELS }),
-        this.marketData.depth({ exchange: opp.sellExchange, symbol: opp.symbol, levels: BOOK_LEVELS }),
+        this.marketData.depth({ exchange: opp.buyExchange, symbol: opp.symbol, levels: BOOK_LEVELS, fresh }),
+        this.marketData.depth({ exchange: opp.sellExchange, symbol: opp.symbol, levels: BOOK_LEVELS, fresh }),
       ]);
+      if (fresh && (buy.stale || sell.stale)) return null;
       return { asks: buy.asks as [number, number][], bids: sell.bids as [number, number][] };
     } catch {
       return null;
     }
+  }
+
+  /**
+   * The most one leg may be worth under the order limits: the per-order limit and half of what is left of today's
+   * budget (a pair spends it twice). In a dry run the simulated trades since it was armed spend the budget too.
+   * Undefined when the limits cannot be read.
+   */
+  private async legLimit(mode: Exclude<TraderMode, 'off'>, now: number): Promise<number | undefined> {
+    try {
+      const limits = await this.limits.get();
+      const dayStart = dailyWindowStart(new Date(now));
+      const real = await this.db.dailyNotionalSince(dayStart);
+      const since = Math.max(dayStart.getTime(), this.armedSince ?? 0);
+      const simulated =
+        mode === 'dry_run' ? this.history.filter((x) => x.mode === 'dry_run' && x.at >= since).reduce((a, x) => a + 2 * x.notionalUsd, 0) : 0;
+      this.limitsWarned = false;
+      return Math.max(0, Math.min(limits.maxOrderUsd, (limits.maxDailyUsd - real - simulated) / 2));
+    } catch (err) {
+      if (!this.limitsWarned) this.logger.warn(`The order limits could not be read, so nothing is traded: ${messageOf(err)}`);
+      this.limitsWarned = true;
+      return undefined;
+    }
+  }
+
+  /** The delay an order to this exchange would face, from the latency probe; null when it has not answered. */
+  private rtt(exchange: ExchangeType): number | null {
+    const m = this.latency?.getLatest().find((x) => x.exchange === exchange);
+    return m && m.latencyMs >= 0 ? m.latencyMs : null;
   }
 
   // ---------------------------------------------------------------- execution
@@ -308,15 +361,9 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
 
     let trade: TraderTrade;
     if (mode === 'dry_run') {
-      trade = {
-        ...base,
-        realizedProfitUsd: d.expectedProfitUsd,
-        status: 'simulated',
-        latencyMs: null,
-        buyOrderId: null,
-        sellOrderId: null,
-        note: 'Simulated on the order books just read. No order was sent.',
-      };
+      const settled = await this.settleSimulated(opp, d, fees, now);
+      if (!settled) return; // the books could not be re-read, or Stop / a mode change came while it waited: nothing to record
+      trade = { ...base, ...settled };
     } else {
       const started = Date.now();
       let result: PairResult | null = null;
@@ -371,6 +418,41 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
     if (reason) await this.halt(reason);
   }
 
+  /**
+   * What a dry-run trade would have made if it had been sent: wait the order delay, re-read both books past the cache,
+   * fill the two market orders on them, and apply the fills to the virtual accounts. Null (and nothing recorded) when
+   * the books cannot be re-read, or the trader was stopped or changed mode meanwhile.
+   */
+  private async settleSimulated(
+    opp: ScanOpportunity,
+    d: Extract<ReturnType<typeof decide>, { action: 'trade' }>,
+    fees: { buyBps: number; sellBps: number },
+    now: number,
+  ): Promise<Pick<TraderTrade, 'realizedProfitUsd' | 'status' | 'latencyMs' | 'buyOrderId' | 'sellOrderId' | 'note'> | null> {
+    const delay = orderDelay(this.rtt(opp.buyExchange), this.rtt(opp.sellExchange));
+    await this.opts.sleep(delay.ms);
+    const books = await this.books(opp, true);
+    if (this.settings.get().mode !== 'dry_run') return null;
+    if (!books) {
+      this.skip(opp, 'books_unavailable', now);
+      return null;
+    }
+    const sim = simulatePair({ asks: books.asks, bids: books.bids, qty: d.qty, feeBuyBps: fees.buyBps, feeSellBps: fees.sellBps, notionalUsd: d.notionalUsd });
+    // The simulated orders used up USDT and coins where the real ones would have, so a repeat finds less to trade with.
+    this.ledger.adjust(opp.buyExchange, 'USDT', -sim.buyLeg.usdtSpent);
+    this.ledger.adjust(opp.buyExchange, opp.base, sim.buyLeg.filledQty);
+    this.ledger.adjust(opp.sellExchange, opp.base, -sim.sellLeg.filledQty);
+    this.ledger.adjust(opp.sellExchange, 'USDT', sim.sellLeg.usdtReceived);
+    return {
+      realizedProfitUsd: sim.profitUsd,
+      status: sim.status,
+      latencyMs: delay.ms,
+      buyOrderId: null,
+      sellOrderId: null,
+      note: describeSimulation(sim, { base: opp.base, delayMs: delay.ms, rttMs: delay.rttMs, measured: delay.measured, expectedNetBps: d.expectedNetBps }),
+    };
+  }
+
   // ----------------------------------------------------------------- balances
 
   private ready(e: ExchangeType): boolean {
@@ -393,10 +475,13 @@ export class TraderService implements OnModuleInit, OnModuleDestroy {
     return list;
   }
 
-  private async funding(buy: ExchangeType, sell: ExchangeType, base: string): Promise<{ usdtFree: number; baseFree: number } | null> {
+  /** What the accounts can fund: the real balances, and for a dry run with the simulated fills applied on top. Null when a balance cannot be read. */
+  private async funding(buy: ExchangeType, sell: ExchangeType, base: string, simulated: boolean): Promise<{ usdtFree: number; baseFree: number } | null> {
     const [b, s] = await Promise.all([this.balancesOf(buy, BALANCE_FRESH_MS), this.balancesOf(sell, BALANCE_FRESH_MS)]);
     if (!b || !s) return null;
-    return { usdtFree: b.find((x) => x.asset === 'USDT')?.free ?? 0, baseFree: s.find((x) => x.asset === base)?.free ?? 0 };
+    const usdtFree = b.find((x) => x.asset === 'USDT')?.free ?? 0;
+    const baseFree = s.find((x) => x.asset === base)?.free ?? 0;
+    return simulated ? { usdtFree: this.ledger.free(buy, 'USDT', usdtFree), baseFree: this.ledger.free(sell, base, baseFree) } : { usdtFree, baseFree };
   }
 
   private async refreshBalances(): Promise<void> {

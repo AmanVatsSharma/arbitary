@@ -16,7 +16,7 @@ describe('modeLabel and modeDescription', () => {
 
 describe('skipLabel and skipLines', () => {
   it('has a plain sentence for every reason it can skip a gap', () => {
-    for (const r of ['exchange_not_allowed', 'symbol_blocked', 'symbol_not_allowed', 'cooldown', 'rate_limit', 'daily_loss', 'books_unavailable', 'below_min_net', 'below_min_profit', 'not_enabled', 'not_fundable', 'gap_already_traded'] as const) {
+    for (const r of ['exchange_not_allowed', 'symbol_blocked', 'symbol_not_allowed', 'cooldown', 'rate_limit', 'daily_loss', 'books_unavailable', 'below_min_net', 'below_min_profit', 'not_enabled', 'not_fundable', 'order_limit', 'gap_already_traded'] as const) {
       expect(skipLabel(r).length).toBeGreaterThan(10);
     }
   });

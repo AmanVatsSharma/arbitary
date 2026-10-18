@@ -59,6 +59,7 @@ export type SkipReason =
   | 'below_min_profit'
   | 'not_enabled'
   | 'not_fundable'
+  | 'order_limit'
   | 'gap_already_traded';
 
 export type TradeStatus = 'simulated' | 'filled_both' | 'exposed_dust' | 'exposed' | 'none' | 'error';
@@ -75,10 +76,10 @@ export interface TraderTrade {
   notionalUsd: number;
   expectedNetBps: number;
   expectedProfitUsd: number;
-  /** Live: from the fills and the taker fees. Dry run: the same as expected. Null when unknown. */
+  /** Live: from the fills and the taker fees. Dry run: what the two market orders would have made on the books read after the order delay (can be a loss). Null when unknown. */
   realizedProfitUsd: number | null;
   status: TradeStatus;
-  /** From the decision to the answer, in ms (live only). */
+  /** Live: from the decision to the answer, in ms. Dry run: the order delay that was simulated. */
   latencyMs: number | null;
   buyOrderId: string | null;
   sellOrderId: string | null;

@@ -23,6 +23,7 @@ function ctx(over: Partial<DecisionContext> = {}, trader: Partial<TraderSettings
     realizedTodayUsd: 0,
     funding: null,
     venuesReady: true,
+    legLimitUsd: null,
     ...over,
   };
 }
@@ -64,8 +65,25 @@ describe('decide: trading', () => {
     expect(byCoins.action === 'trade' && byCoins.qty).toBeCloseTo(1, 6);
   });
 
-  it('does not need funding in a dry run (funding unknown)', () => {
+  it('does not limit the size by the accounts when funding was not checked (null)', () => {
     expect(decide(opp(), books, ctx({ funding: null })).action).toBe('trade');
+  });
+
+  it('keeps each leg inside the order limit, sizing the buy so that the dearer sell leg fits too', () => {
+    const d = decide(opp(), books, ctx({ legLimitUsd: 100 }));
+    expect(d.action).toBe('trade');
+    if (d.action === 'trade') {
+      expect(d.notionalUsd).toBeCloseTo(100 * (100 / 100.6) * 0.995, 6);
+      expect(d.notionalUsd).toBeLessThan(100); // the buy leg
+      expect(d.qty * 100.6).toBeLessThanOrEqual(100); // the sell leg, at the bid
+    }
+  });
+
+  it('takes the smallest of the notional setting, the accounts and the order limit', () => {
+    const d = decide(opp(), books, ctx({ legLimitUsd: 300, funding: { usdtFree: 10_000, baseFree: 1 } }));
+    expect(d.action === 'trade' && d.qty).toBeCloseTo(1, 6); // one coin to sell is the tightest
+    const e = decide(opp(), books, ctx({ legLimitUsd: 60, funding: { usdtFree: 10_000, baseFree: 50 } }, { maxNotionalUsd: 500 }));
+    expect(e.action === 'trade' && e.notionalUsd).toBeLessThan(60); // the order limit is the tightest
   });
 });
 
@@ -105,6 +123,11 @@ describe('decide: skipping, with the reason', () => {
   it('skips when an account cannot fund even a small trade', () => {
     expect(skip(decide(opp(), books, ctx({ funding: { usdtFree: 0.5, baseFree: 100 } })))).toBe('not_fundable');
     expect(skip(decide(opp(), books, ctx({ funding: { usdtFree: 1000, baseFree: 0 } })))).toBe('not_fundable');
+  });
+
+  it('skips when the order limits leave no room for a trade (a day nearly used up, or a tiny per-order limit)', () => {
+    expect(skip(decide(opp(), books, ctx({ legLimitUsd: 0.5 })))).toBe('order_limit');
+    expect(skip(decide(opp(), books, ctx({ legLimitUsd: 0 })))).toBe('order_limit');
   });
 
   it('checks the cheap rules first: a blocked symbol is reported as blocked even in a cooldown', () => {
